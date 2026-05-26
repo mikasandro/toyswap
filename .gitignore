@@ -1,0 +1,47 @@
+# dependencies
+/node_modules
+apps/mobile/node_modules
+/.pnp
+.pnp.js
+.yarn/install-state.gz
+
+# expo
+.expo/
+.expo-web-test/
+.expo-web-test2/
+apps/mobile/.expo/
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# local env files
+.env
+.env*.local
+apps/mobile/.env
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# IDE
+.claude/
+apps/mobile/.claude/
