@@ -1,0 +1,70 @@
+{
+  "cli": {
+    "version": ">= 20.0.0",
+    "appVersionSource": "remote",
+    "requireCommit": false
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "ios": {
+        "simulator": true
+      }
+    },
+    "preview": {
+      "channel": "preview",
+      "distribution": "internal",
+      "ios": {
+        "simulator": false
+      },
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://dfmhntsehnocdzdjrmew.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_MJMoKYrLeS25nXC28Agorw_B6vZUlPU",
+        "EXPO_PUBLIC_API_URL": "https://toyswap.vercel.app",
+        "EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY": "pk_test_51Tc1cILvxjNIeMA2Fl7iVlmr8EWbTz0YJZquFcQ23JI0JVBrc9SyMOqFRhfFSKHy4nMfMuUFOHVLomvRy5qT8wUm00Fl8lS6tC",
+        "EXPO_PUBLIC_EAS_PROJECT_ID": "87aef285-8937-41bb-8c4f-97f68c1a09f5",
+        "EXPO_UNSTABLE_TREE_SHAKING": "0",
+        "EXPO_UNSTABLE_METRO_OPTIMIZE_GRAPH": "0"
+      }
+    },
+    "production": {
+      "channel": "production",
+      "autoIncrement": true,
+      "cache": {
+        "disabled": true
+      },
+      "node": "22.14.0",
+      "ios": {
+        "resourceClass": "m-medium"
+      },
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://dfmhntsehnocdzdjrmew.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_MJMoKYrLeS25nXC28Agorw_B6vZUlPU",
+        "EXPO_PUBLIC_API_URL": "https://toyswap.vercel.app",
+        "EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY": "pk_test_51Tc1cILvxjNIeMA2Fl7iVlmr8EWbTz0YJZquFcQ23JI0JVBrc9SyMOqFRhfFSKHy4nMfMuUFOHVLomvRy5qT8wUm00Fl8lS6tC",
+        "EXPO_PUBLIC_EAS_PROJECT_ID": "87aef285-8937-41bb-8c4f-97f68c1a09f5",
+        "EXPO_UNSTABLE_TREE_SHAKING": "0",
+        "EXPO_UNSTABLE_METRO_OPTIMIZE_GRAPH": "0"
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "appleTeamId": "REMPLACER_PAR_VOTRE_TEAM_ID"
+      },
+      "android": {
+        "track": "internal",
+        "releaseStatus": "completed",
+        "serviceAccountKeyPath": "./google-play-service-account.json"
+      }
+    }
+  }
+}

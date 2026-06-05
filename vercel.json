@@ -1,0 +1,22 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "crons": [
+    {
+      "path": "/api/cron/exchange-deadlines",
+      "schedule": "0 8 * * *"
+    },
+    {
+      "path": "/api/cron/monthly-reset",
+      "schedule": "0 5 1 * *"
+    },
+    {
+      "path": "/api/cron/leaderboard-rewards",
+      "schedule": "15 5 1 * *"
+    },
+    {
+      "path": "/api/cron/semantic-matches",
+      "schedule": "0 6 * * *"
+    }
+  ]
+}

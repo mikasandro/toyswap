@@ -1,22 +1,16 @@
-import type { LeaderboardEntry } from "../../../../packages/shared/src/types";
+import type { LeaderboardEntry } from "@loopi/shared";
 import { isSupabaseConfigured, supabase } from "../lib/supabase";
+import { subscribeToLeaderboardUpdates, type LeaderboardPeriod } from "./pointsService";
 
-export type LeaderboardPeriod = "weekly" | "monthly" | "all_time";
-
-const DEMO_LEADERBOARD: LeaderboardEntry[] = [
-  { userId: "1", displayName: "Émilie", points: 4200, rank: 1 },
-  { userId: "2", displayName: "Sophie", points: 3100, rank: 2 },
-  { userId: "3", displayName: "Karim", points: 2800, rank: 3 },
-  { userId: "4", displayName: "Thomas", points: 1500, rank: 4 },
-  { userId: "5", displayName: "Amina", points: 900, rank: 5 },
-];
+export type { LeaderboardPeriod };
+export { subscribeToLeaderboardUpdates };
 
 export async function fetchLeaderboard(
   period: LeaderboardPeriod,
   limit = 50
 ): Promise<LeaderboardEntry[]> {
   if (!isSupabaseConfigured || !supabase) {
-    return DEMO_LEADERBOARD.slice(0, limit);
+    return [];
   }
 
   const view =
@@ -35,6 +29,8 @@ export async function fetchLeaderboard(
     if (error) throw error;
 
     const userIds = (data ?? []).map((r) => r.user_id);
+    if (userIds.length === 0) return [];
+
     const { data: profiles } = await supabase
       .from("profiles")
       .select("id, display_name, avatar_url")
@@ -42,18 +38,19 @@ export async function fetchLeaderboard(
 
     const profileMap = new Map(profiles?.map((p) => [p.id, p]) ?? []);
 
-    return (data ?? []).map((row) => ({
+    return (data ?? []).map((row, index) => ({
       userId: row.user_id,
-      displayName: profileMap.get(row.user_id)?.display_name ?? "ToySwappeur",
+      displayName: profileMap.get(row.user_id)?.display_name ?? "Loopieur",
       avatarUrl: profileMap.get(row.user_id)?.avatar_url,
-      points: row.points,
-      rank: row.rank,
+      points: row.points ?? 0,
+      rank: row.rank ?? index + 1,
     }));
   }
 
   const { data, error } = await supabase
     .from("profiles")
     .select("id, display_name, avatar_url, points_total")
+    .gt("points_total", 0)
     .order("points_total", { ascending: false })
     .limit(limit);
 
@@ -61,9 +58,23 @@ export async function fetchLeaderboard(
 
   return (data ?? []).map((row, i) => ({
     userId: row.id,
-    displayName: row.display_name,
+    displayName: row.display_name ?? "Loopieur",
     avatarUrl: row.avatar_url,
-    points: row.points_total,
+    points: row.points_total ?? 0,
     rank: i + 1,
   }));
+}
+
+/** Utilise le classement global si la période demandée n'a pas encore d'activité. */
+export async function fetchLeaderboardForDisplay(
+  period: LeaderboardPeriod,
+  limit = 50
+): Promise<{ entries: LeaderboardEntry[]; effectivePeriod: LeaderboardPeriod }> {
+  const entries = await fetchLeaderboard(period, limit);
+  if (entries.length > 0 || period === "all_time") {
+    return { entries, effectivePeriod: period };
+  }
+
+  const fallback = await fetchLeaderboard("all_time", limit);
+  return { entries: fallback, effectivePeriod: "all_time" };
 }

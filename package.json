@@ -1,26 +1,52 @@
 {
-  "name": "toyswap",
+  "name": "loopi",
   "version": "0.1.0",
   "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "overrides": {
+    "@supabase/supabase-js": "2.105.4"
+  },
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -H 0.0.0.0",
+    "openai:set-key": "node scripts/set-openai-key.mjs",
+    "embeddings:test": "tsx scripts/test-embeddings.ts",
+    "semantic-matches:batch": "tsx scripts/run-semantic-match-batch.ts",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "beta:check": "node scripts/check-beta-ready.mjs",
+    "vercel:env": "node scripts/print-vercel-env.mjs",
+    "vercel:push-env": "node scripts/push-vercel-env.mjs",
+    "expo:link": "node scripts/link-expo-auto.mjs",
+    "expo:env": "node scripts/sync-mobile-env.mjs",
+    "expo:set-token": "node scripts/set-expo-token.mjs",
+    "play:setup": "node scripts/setup-play-submit.mjs",
+    "play:create": "node scripts/play-create-listing.mjs",
+    "play:update": "node scripts/play-update-existing.mjs",
+    "play:submit": "node scripts/submit-play-aab.mjs",
+    "play:finish-test": "node scripts/play-finish-internal-test.mjs",
+    "supabase:deploy-retention": "powershell -ExecutionPolicy Bypass -File scripts/deploy-supabase-retention-functions.ps1"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.105.4",
+    "@xenova/transformers": "^2.17.2",
+    "next": "14.2.35",
     "react": "^18",
     "react-dom": "^18",
-    "next": "14.2.35"
+    "stripe": "^22.2.0"
   },
   "devDependencies": {
-    "typescript": "^5",
     "@types/node": "^20",
     "@types/react": "^18",
     "@types/react-dom": "^18",
+    "eslint": "^8",
+    "eslint-config-next": "14.2.35",
+    "pg": "^8.21.0",
     "postcss": "^8",
     "tailwindcss": "^3.4.1",
-    "eslint": "^8",
-    "eslint-config-next": "14.2.35"
+    "tsx": "^4.22.3",
+    "typescript": "^5"
   }
 }

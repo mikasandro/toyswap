@@ -1,0 +1,58 @@
+# Next.js web — junction OneDrive → évite EPERM symlinks à l'upload EAS
+.next
+**/.next
+.expo
+**/.expo
+node_modules/.cache
+**/node_modules/.cache
+
+# Sims EAS locales (copies monorepo — inutiles au build)
+_eas_sim
+_eas_sim2
+**/_eas_sim
+**/_eas_sim2
+
+# Dépendances — réinstallées sur EAS
+node_modules
+**/node_modules
+
+# Exports / builds locaux
+apps/mobile/build
+apps/mobile/build/
+apps/mobile/dist
+apps/mobile/dist-*
+apps/mobile/.expo-bundle-test
+apps/mobile/.expo-export-test
+apps/mobile/.expo-export-test2
+apps/mobile/.expo-test-bundle
+apps/mobile/.expo-web-test
+apps/mobile/.expo-web-test2
+apps/mobile/generated-native-icons
+**/generated-native-icons
+apps/mobile/node_modules_clean_test
+**/node_modules_clean_test
+**/*.tgz
+
+# Logs dev
+eas-build-log*
+eas-raw.log
+build-view.json
+
+# Web app Next.js (racine uniquement — ne pas exclure apps/mobile/src)
+/src
+/public
+/out
+/dist
+.vercel
+
+# Docs / scripts dev
+docs
+scripts
+supabase
+
+# Env secrets (injectés via eas.json)
+.env.local
+**/.env.local
+apps/mobile/.env
+apps/mobile/google-play-service-account.json
+google-play-service-account.json

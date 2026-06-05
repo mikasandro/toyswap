@@ -13,11 +13,15 @@ const nunito = Nunito({
 });
 
 export const metadata: Metadata = {
-  title: "TOYSWAP — Échange et don de jouets entre parents",
+  title: "Loopi — Échange et don de jouets entre parents",
   description:
     "Marketplace d'économie circulaire pour parents : échangez ou donnez des jouets sans argent entre particuliers. Inscription gratuite.",
+  icons: {
+    icon: "/icon.png",
+    apple: "/icon.png",
+  },
   openGraph: {
-    title: "TOYSWAP",
+    title: "Loopi",
     description: "Échangez et donnez des jouets entre parents — zéro euro entre vous.",
     type: "website",
     locale: "fr_FR",

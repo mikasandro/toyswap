@@ -35,6 +35,10 @@ yarn-error.log*
 .env*.local
 apps/mobile/.env
 
+# Google Play — compte de service (EAS Submit, ne jamais commiter)
+apps/mobile/google-play-service-account.json
+google-play-service-account.json
+
 # vercel
 .vercel
 
@@ -45,3 +49,23 @@ next-env.d.ts
 # IDE
 .claude/
 apps/mobile/.claude/
+
+.vercel
+
+# simulations / artefacts EAS locaux
+_eas_sim/
+_eas_sim2/
+apps/mobile/.expo-export-test/
+apps/mobile/.expo-export-test2/
+apps/mobile/.expo-test-bundle/
+apps/mobile/.expo-bundle-test/
+apps/mobile/build/
+apps/mobile/dist-prod/
+apps/mobile/dist-prod-check/
+apps/mobile/dist-eas-test/
+apps/mobile/node_modules_clean_test/
+eas-build-log*
+eas-log.txt
+eas-raw.log
+build-view.json
+apps/mobile/qrcode-*.tgz

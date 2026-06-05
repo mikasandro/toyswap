@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 
 const navLinks = [
@@ -11,11 +12,16 @@ export function SiteHeader() {
     <header className="sticky top-0 z-50 border-b border-deep/5 bg-cloud/80 backdrop-blur-md">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
         <Link href="/" className="flex items-center gap-2">
-          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-coral text-lg shadow-soft">
-            🧸
-          </span>
+          <Image
+            src="/icon.png"
+            alt="Loopi"
+            width={40}
+            height={40}
+            className="rounded-2xl"
+            unoptimized
+          />
           <span className="font-display text-xl font-extrabold tracking-tight text-deep">
-            TOYSWAP
+            TOYSWA<span className="text-[#7C3AED]">P</span>
           </span>
         </Link>
 

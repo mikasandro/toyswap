@@ -1,9 +1,135 @@
-export const SUBSCRIPTION_PRICE_EUR = 5.9;
-export const EXCHANGES_PER_MONTH_LIMIT = 10;
+export const FREE_PLAN_NAME = "Loopi Gratuit";
+export const SUBSCRIPTION_NAME = "Loopi Illimité";
+/** Prix récurrent à partir du 2e mois payant. */
+export const SUBSCRIPTION_PRICE_EUR = 3.9;
+export const SUBSCRIPTION_INTRO_PRICE_EUR = 1.95;
+/** Offre de rétention : 1 mois à ce prix (au lieu du tarif standard). */
+export const SUBSCRIPTION_RETENTION_PRICE_EUR = 2.9;
+export const SUBSCRIPTION_TRIAL_DAYS = 14;
+
+export const SUBSCRIPTION_CANCELLATION_REASONS = [
+  { id: "too_expensive", label: "Trop cher" },
+  { id: "not_enough_exchanges", label: "Pas assez d'échanges" },
+  { id: "found_alternative", label: "J'ai trouvé ailleurs" },
+  { id: "temporary_break", label: "Pause temporaire" },
+  { id: "other", label: "Autre" },
+] as const;
+
+export type SubscriptionCancellationReasonId =
+  (typeof SUBSCRIPTION_CANCELLATION_REASONS)[number]["id"];
+/** Résiliation dans cette fenêtre → bonus Premium. */
+export const SUBSCRIPTION_CANCEL_GRACE_WINDOW_DAYS = 30;
+export const SUBSCRIPTION_CANCEL_BONUS_DAYS = 15;
+/** Mois Premium offert au parrain (1er échange complété du filleul). */
+export const REFERRAL_REFERRER_FREE_DAYS = 30;
+export const FREE_EXCHANGES_PER_MONTH = 3;
+export const FREE_DAILY_MATCH_SWIPES = 5;
+export const FREE_SEMANTIC_MATCHES_LIMIT = 3;
+/** Alertes IA (mots-clés) gratuites à vie. */
+export const FREE_LISTING_ALERTS_LIMIT = 3;
+export const PREMIUM_SEMANTIC_MATCHES_TOP_K = 30;
+export const SERVICE_FEE_FREE_EUR = 0.99;
+export const SERVICE_FEE_PREMIUM_EUR = 0.5;
+
+export function formatPriceEur(amount: number): string {
+  return `${amount.toFixed(2).replace(".", ",")} €`;
+}
+
+type SubscriptionStatusValue =
+  | "none"
+  | "active"
+  | "past_due"
+  | "canceled"
+  | "trialing"
+  | string
+  | undefined;
+
+function hasActivePremiumUntil(until?: string | null): boolean {
+  return !!until && new Date(until) > new Date();
+}
+
+export function isPremiumSubscription(
+  status: SubscriptionStatusValue,
+  premiumGraceUntil?: string | null,
+  referralPremiumUntil?: string | null,
+  leaderboardPremiumUntil?: string | null
+): boolean {
+  if (status === "active" || status === "trialing") return true;
+  if (hasActivePremiumUntil(premiumGraceUntil)) return true;
+  if (hasActivePremiumUntil(referralPremiumUntil)) return true;
+  if (hasActivePremiumUntil(leaderboardPremiumUntil)) return true;
+  return false;
+}
+
+export function isPremiumProfile(
+  profile:
+    | Pick<
+        Profile,
+        | "subscriptionStatus"
+        | "premiumGraceUntil"
+        | "referralPremiumUntil"
+        | "leaderboardPremiumUntil"
+      >
+    | {
+        subscriptionStatus?: SubscriptionStatusValue;
+        premiumGraceUntil?: string | null;
+        referralPremiumUntil?: string | null;
+        leaderboardPremiumUntil?: string | null;
+      }
+    | null
+    | undefined
+): boolean {
+  if (!profile) return false;
+  return isPremiumSubscription(
+    profile.subscriptionStatus,
+    profile.premiumGraceUntil,
+    profile.referralPremiumUntil,
+    profile.leaderboardPremiumUntil
+  );
+}
+
+export function getServiceFeeEur(
+  subscriptionStatus: SubscriptionStatusValue,
+  premiumGraceUntil?: string | null,
+  referralPremiumUntil?: string | null,
+  leaderboardPremiumUntil?: string | null
+): number {
+  return isPremiumSubscription(
+    subscriptionStatus,
+    premiumGraceUntil,
+    referralPremiumUntil,
+    leaderboardPremiumUntil
+  )
+    ? SERVICE_FEE_PREMIUM_EUR
+    : SERVICE_FEE_FREE_EUR;
+}
+
+/** Nombre max de matchs sémantiques visibles selon l'abonnement. */
+export function getSemanticMatchTopK(
+  subscriptionStatus: SubscriptionStatusValue,
+  premiumGraceUntil?: string | null,
+  referralPremiumUntil?: string | null,
+  leaderboardPremiumUntil?: string | null
+): number {
+  return isPremiumSubscription(
+    subscriptionStatus,
+    premiumGraceUntil,
+    referralPremiumUntil,
+    leaderboardPremiumUntil
+  )
+    ? PREMIUM_SEMANTIC_MATCHES_TOP_K
+    : FREE_SEMANTIC_MATCHES_LIMIT;
+}
+
+export function isAccountSuspended(suspendedUntil?: string): boolean {
+  if (!suspendedUntil) return false;
+  return new Date(suspendedUntil) > new Date();
+}
 export const SHIPMENT_DEADLINE_HOURS = 72;
 export const MAX_FAILED_SHIPMENTS = 3;
+export const MAX_EXCHANGE_CANCELLATIONS = 5;
 export const SUSPENSION_DAYS = 14;
-export const MAX_LISTING_PHOTOS = 6;
+export const MAX_LISTING_PHOTOS = 3;
 
 export const POINTS = {
   LISTING_CREATED: 300,
@@ -17,11 +143,23 @@ export type ToyCategory =
   | "jeux_societe"
   | "vehicules"
   | "poupees"
+  | "puzzle"
+  | "jeux_video"
+  | "figurines"
+  | "cartes"
   | "sport"
   | "creatif"
+  | "musique"
+  | "bebe"
   | "education"
   | "exterieur"
-  | "autre";
+  | "autre"
+  | "vetements"
+  | "chaussures"
+  | "accessoires"
+  | "pyjamas"
+  | "manteaux_vestes"
+  | "puericulture";
 
 export type ToyCondition = "neuf" | "tres_bon" | "bon" | "correct" | "usure";
 
@@ -36,15 +174,35 @@ export type ExchangeStatus =
   | "cancelled"
   | "disputed";
 
+export type UserRole = "user" | "moderator" | "admin";
+
+export function isStaffProfile(profile: Pick<Profile, "role"> | null | undefined): boolean {
+  return profile?.role === "admin" || profile?.role === "moderator";
+}
+
 export interface Profile {
   id: string;
+  role?: UserRole;
   displayName: string;
   avatarUrl?: string;
   city?: string;
+  postalCode?: string;
+  latitude?: number;
+  longitude?: number;
+  geolocationEnabled?: boolean;
   pointsTotal: number;
   subscriptionStatus: "none" | "active" | "past_due" | "canceled" | "trialing";
+  premiumGraceUntil?: string;
+  referralPremiumUntil?: string;
+  leaderboardPremiumUntil?: string;
+  referralIntroEligible?: boolean;
+  retentionOfferUsed?: boolean;
+  subscriptionStartedAt?: string;
   exchangesThisMonth: number;
   hasActiveExchange: boolean;
+  failedShipmentsStreak?: number;
+  suspendedUntil?: string;
+  cancellationCount?: number;
 }
 
 export interface Listing {
@@ -56,6 +214,7 @@ export interface Listing {
   condition: ToyCondition;
   ageMin: number;
   ageMax: number;
+  sizeLabel?: string;
   isDonationOnly: boolean;
   status: "draft" | "published" | "reserved" | "exchanged" | "archived";
   photos: string[];
@@ -69,10 +228,37 @@ export interface Exchange {
   status: ExchangeStatus;
   initiatorId: string;
   recipientId: string;
-  initiatorListingId: string;
+  initiatorListingId?: string;
   recipientListingId?: string;
+  bundleItemCount?: number;
+  bundleListingIds?: string[];
+  /** @deprecated Préférer initiatorServiceFeePaidAt (don) ou les deux colonnes par rôle (échange). */
+  serviceFeePaidAt?: string;
+  initiatorServiceFeePaidAt?: string;
+  recipientServiceFeePaidAt?: string;
   shipmentDeadlineAt?: string;
+  /** @deprecated Préférer initiatorTrackingNumber / recipientTrackingNumber. */
   trackingNumber?: string;
+  initiatorTrackingNumber?: string;
+  recipientTrackingNumber?: string;
+  initiatorShippedAt?: string;
+  recipientShippedAt?: string;
+  initiatorReceivedAt?: string;
+  recipientReceivedAt?: string;
+  createdAt: string;
+  initiatorConfirmedAt?: string;
+  recipientConfirmedAt?: string;
+  initiatorListingTitle?: string;
+  recipientListingTitle?: string;
+  otherPartyName?: string;
+}
+
+export interface ExchangeMessage {
+  id: string;
+  exchangeId: string;
+  senderId: string;
+  body: string;
+  isSystem: boolean;
   createdAt: string;
 }
 
@@ -82,4 +268,65 @@ export interface LeaderboardEntry {
   avatarUrl?: string;
   points: number;
   rank: number;
+}
+
+export type NotificationType =
+  | "exchange_requested"
+  | "exchange_accepted"
+  | "exchange_validation_pending"
+  | "exchange_awaiting_shipment"
+  | "exchange_shipment_reminder_48h"
+  | "exchange_shipment_reminder_24h"
+  | "exchange_shipped"
+  | "exchange_completed"
+  | "exchange_cancelled"
+  | "free_limit_reached"
+  | "badge_earned"
+  | "shipment_warning"
+  | "account_suspended"
+  | "listing_alert_match"
+  | "match_found"
+  | "listing_report"
+  | "admin_message";
+
+export type ReportStatus = "pending" | "reviewed" | "action_taken" | "dismissed";
+
+export interface ListingReport {
+  id: string;
+  reporterId: string;
+  listingId: string;
+  listingTitle?: string;
+  reason: string;
+  details?: string;
+  status: ReportStatus;
+  createdAt: string;
+}
+
+export interface ListingReportDetail extends ListingReport {
+  listingOwnerId: string;
+  listingOwnerName?: string;
+  reporterName?: string;
+}
+
+export interface LoopiBadge {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  emoji: string;
+  thresholdPoints?: number;
+  earnedAt?: string;
+  unlocked: boolean;
+}
+
+export interface AppNotification {
+  id: string;
+  title: string;
+  body: string;
+  type?: NotificationType;
+  exchangeId?: string;
+  listingId?: string;
+  reportId?: string;
+  readAt?: string;
+  createdAt: string;
 }

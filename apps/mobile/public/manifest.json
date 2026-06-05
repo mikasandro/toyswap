@@ -1,0 +1,25 @@
+{
+  "name": "Loopi — Échange de jouets",
+  "short_name": "Loopi",
+  "description": "Marketplace d'échange et de don de jouets entre parents",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#E8C8FF",
+  "theme_color": "#E8C8FF",
+  "lang": "fr",
+  "icons": [
+    {
+      "src": "/assets/icon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

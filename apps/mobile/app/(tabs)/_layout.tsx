@@ -1,51 +1,26 @@
 import { Tabs } from "expo-router";
-import { Text } from "react-native";
-import { colors } from "../../src/theme/colors";
-
-function TabIcon({ label }: { label: string }) {
-  return <Text style={{ fontSize: 20 }}>{label}</Text>;
-}
+import { PremiumUpsellWatcher } from "../../src/components/PremiumUpsellWatcher";
+import { CustomTabBar } from "../../src/components/ui/CustomTabBar";
 
 export default function TabLayout() {
   return (
+    <>
+    <PremiumUpsellWatcher />
     <Tabs
+      tabBar={(props) => <CustomTabBar {...props} />}
       screenOptions={{
-        tabBarActiveTintColor: colors.coral,
-        tabBarInactiveTintColor: colors.slate,
-        tabBarStyle: { backgroundColor: colors.white, borderTopColor: "#E8ECF0" },
-        headerStyle: { backgroundColor: colors.mint },
-        headerTintColor: colors.deep,
-        headerTitleStyle: { fontWeight: "800" },
+        headerShown: false,
+        tabBarShowLabel: false,
+        sceneStyle: { backgroundColor: "transparent" },
       }}
     >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: "Catalogue",
-          tabBarIcon: () => <TabIcon label="🧸" />,
-        }}
-      />
-      <Tabs.Screen
-        name="exchanges"
-        options={{
-          title: "Mes échanges",
-          tabBarIcon: () => <TabIcon label="🔄" />,
-        }}
-      />
-      <Tabs.Screen
-        name="leaderboard"
-        options={{
-          title: "Top Swappeurs",
-          tabBarIcon: () => <TabIcon label="🏆" />,
-        }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{
-          title: "Profil",
-          tabBarIcon: () => <TabIcon label="👤" />,
-        }}
-      />
+      <Tabs.Screen name="index" options={{ title: "Accueil" }} />
+      <Tabs.Screen name="match" options={{ title: "Match" }} />
+      <Tabs.Screen name="search" options={{ title: "Recherche" }} />
+      <Tabs.Screen name="exchanges" options={{ title: "Messages" }} />
+      <Tabs.Screen name="top" options={{ title: "Top" }} />
+      <Tabs.Screen name="profile" options={{ title: "Profil" }} />
     </Tabs>
+    </>
   );
 }

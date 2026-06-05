@@ -11,7 +11,8 @@ CREATE TYPE subscription_status AS ENUM ('none', 'active', 'past_due', 'canceled
 CREATE TYPE toy_condition AS ENUM ('neuf', 'tres_bon', 'bon', 'correct', 'usure');
 CREATE TYPE toy_category AS ENUM (
   'peluches', 'jeux_construction', 'jeux_societe', 'vehicules', 'poupees',
-  'sport', 'creatif', 'education', 'exterieur', 'autre'
+  'puzzle', 'jeux_video', 'figurines', 'sport', 'creatif', 'musique', 'bebe',
+  'education', 'exterieur', 'autre'
 );
 CREATE TYPE listing_status AS ENUM ('draft', 'published', 'reserved', 'exchanged', 'archived', 'moderated');
 CREATE TYPE exchange_type AS ENUM ('swap', 'don');

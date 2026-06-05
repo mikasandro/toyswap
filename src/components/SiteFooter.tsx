@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 export function SiteFooter() {
   return (
     <footer className="border-t border-deep/5 bg-white">
@@ -9,7 +11,7 @@ export function SiteFooter() {
                 🧸
               </span>
               <span className="font-display text-lg font-extrabold text-deep">
-                TOYSWAP
+                Loopi
               </span>
             </div>
             <p className="mt-3 max-w-xs text-sm leading-relaxed text-deep/60">
@@ -45,7 +47,9 @@ export function SiteFooter() {
                   <span>CGU</span>
                 </li>
                 <li>
-                  <span>Confidentialité (RGPD)</span>
+                  <Link href="/privacy" className="hover:text-deep">
+                    Confidentialité (RGPD)
+                  </Link>
                 </li>
               </ul>
             </div>
@@ -55,8 +59,8 @@ export function SiteFooter() {
               </p>
               <ul className="mt-3 space-y-2 text-sm text-deep/70">
                 <li>
-                  <a href="mailto:hello@toyswap.fr" className="hover:text-deep">
-                    hello@toyswap.fr
+                  <a href="mailto:hello@loopi.fr" className="hover:text-deep">
+                    hello@loopi.fr
                   </a>
                 </li>
               </ul>
@@ -65,7 +69,7 @@ export function SiteFooter() {
         </div>
 
         <p className="mt-10 border-t border-deep/5 pt-6 text-center text-xs text-deep/40">
-          © {new Date().getFullYear()} TOYSWAP — Tous droits réservés
+          © {new Date().getFullYear()} Loopi — Tous droits réservés
         </p>
       </div>
     </footer>

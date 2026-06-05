@@ -2,15 +2,16 @@ const { getDefaultConfig } = require("expo/metro-config");
 const path = require("path");
 
 const projectRoot = __dirname;
-const monorepoRoot = path.resolve(projectRoot, "../..");
+const sharedPackage = path.resolve(projectRoot, "packages/shared");
 
 const config = getDefaultConfig(projectRoot);
 
-config.watchFolders = [monorepoRoot];
-config.resolver.nodeModulesPaths = [
-  path.resolve(projectRoot, "node_modules"),
-  path.resolve(monorepoRoot, "node_modules"),
-];
-config.resolver.disableHierarchicalLookup = true;
+// Package local @loopi/shared (monorepo) — sans disableHierarchicalLookup
+// (casse la résolution npm sur EAS quand node_modules racine est absent)
+config.watchFolders = [sharedPackage];
+config.resolver.extraNodeModules = {
+  "@loopi/shared": sharedPackage,
+};
+config.resolver.blockList = [/node_modules[\\/]@emnapi[\\/].*/];
 
 module.exports = config;

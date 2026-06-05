@@ -78,7 +78,7 @@ export default function Home() {
               </h1>
 
               <p className="mt-6 max-w-lg text-lg leading-relaxed text-deep/70">
-                TOYSWAP est la marketplace mobile où les familles échangent ou
+                Loopi est la marketplace mobile où les familles échangent ou
                 donnent des jouets —{" "}
                 <strong className="font-semibold text-deep">
                   sans aucune transaction financière
@@ -164,7 +164,7 @@ export default function Home() {
           <div className="mx-auto max-w-6xl px-6">
             <div className="mx-auto max-w-2xl text-center">
               <h2 className="font-display text-3xl font-extrabold text-deep sm:text-4xl">
-                Pourquoi les parents choisissent TOYSWAP
+                Pourquoi les parents choisissent Loopi
               </h2>
               <p className="mt-4 text-deep/60">
                 Fini Leboncoin et les groupes Facebook chaotiques. Une app pensée
@@ -237,20 +237,20 @@ export default function Home() {
                 Simple et transparent
               </h2>
               <p className="mt-4 text-deep/60">
-                Consultez et publiez gratuitement. L&apos;abonnement débloque
-                l&apos;initiation d&apos;échanges.
+                Consultez et publiez gratuitement. 3 échanges/mois offerts, ou passez à
+                Loopi Illimité pour des échanges sans limite.
               </p>
             </div>
 
             <div className="mx-auto mt-14 grid max-w-4xl gap-6 md:grid-cols-2">
               <div className="rounded-3xl border border-deep/10 bg-cloud p-8">
                 <p className="text-sm font-semibold uppercase tracking-wider text-deep/50">
-                  Gratuit
+                  Loopi Gratuit
                 </p>
                 <p className="mt-2 font-display text-4xl font-extrabold text-deep">
                   0 €
                 </p>
-                <p className="mt-1 text-sm text-deep/60">Pour toujours</p>
+                <p className="mt-1 text-sm text-deep/60">3 échanges/mois · frais 0,99 €/envoi</p>
                 <ul className="mt-8 space-y-3 text-sm text-deep/70">
                   <li className="flex gap-2">
                     <span className="text-eco">✓</span> Inscription & profil
@@ -262,7 +262,7 @@ export default function Home() {
                     <span className="text-eco">✓</span> Publier des annonces
                   </li>
                   <li className="flex gap-2">
-                    <span className="text-eco">✓</span> Gagner des points
+                    <span className="text-eco">✓</span> 3 échanges gratuits/mois
                   </li>
                 </ul>
               </div>
@@ -272,27 +272,27 @@ export default function Home() {
                   Populaire
                 </span>
                 <p className="text-sm font-semibold uppercase tracking-wider text-coral">
-                  Abonné
+                  Loopi Illimité
                 </p>
                 <p className="mt-2 font-display text-4xl font-extrabold text-deep">
-                  5,90 €
+                  3,90 €
                   <span className="text-lg font-semibold text-deep/50">/mois</span>
                 </p>
                 <p className="mt-1 text-sm text-deep/60">
-                  Initier échanges & dons
+                  Échanges illimités · frais réduits à 0,50 €/envoi
                 </p>
                 <ul className="mt-8 space-y-3 text-sm text-deep/70">
                   <li className="flex gap-2">
                     <span className="text-eco">✓</span> Tout le plan gratuit
                   </li>
                   <li className="flex gap-2">
-                    <span className="text-eco">✓</span> Jusqu&apos;à 10 échanges/mois
+                    <span className="text-eco">✓</span> Échanges illimités
                   </li>
                   <li className="flex gap-2">
                     <span className="text-eco">✓</span> Chat intégré & suivi colis
                   </li>
                   <li className="flex gap-2">
-                    <span className="text-eco">✓</span> 1 échange actif à la fois
+                    <span className="text-eco">✓</span> Frais de service : 0,50 €/envoi
                   </li>
                 </ul>
               </div>
@@ -307,7 +307,7 @@ export default function Home() {
               Prêt à vider le grenier ?
             </h2>
             <p className="mx-auto mt-4 max-w-xl text-white/70">
-              Téléchargez TOYSWAP sur iOS ou Android. Rejoignez des milliers de
+              Téléchargez Loopi sur iOS ou Android. Rejoignez des milliers de
               parents qui font circuler les jouets.
             </p>
 
@@ -329,7 +329,7 @@ export default function Home() {
             </div>
 
             <p className="mt-6 text-sm text-white/40">
-              Bientôt disponible — beta TestFlight & Play Store
+              PWA disponible · builds App Store & Play Store à venir
             </p>
           </div>
         </section>

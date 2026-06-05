@@ -1,4 +1,4 @@
-# TOYSWAP
+# Loopi
 
 Marketplace d'échange et de don de jouets entre parents — **zéro argent entre particuliers**.
 
@@ -17,7 +17,7 @@ Marketplace d'échange et de don de jouets entre parents — **zéro argent entr
 ## Structure
 
 ```
-toyswap/
+loopi/
 ├── apps/mobile/          # App Expo (catalogue, échanges, leaderboard)
 ├── packages/shared/      # Types & constantes métier
 ├── supabase/
@@ -27,17 +27,24 @@ toyswap/
 └── README.md
 ```
 
-## Démarrage mobile
+## Démarrage mobile / PWA
 
 ```bash
 cd apps/mobile
 cp .env.example .env   # renseigner Supabase
-npm start
+npm start              # Expo (iOS / Android)
+npm run web            # PWA navigateur
 ```
 
 ## Documentation
 
-Livrable complet (11 sections) : **[docs/TOYSWAP_SPEC.md](./docs/TOYSWAP_SPEC.md)**
+- Livrable produit : **[docs/TOYSWAP_SPEC.md](./docs/TOYSWAP_SPEC.md)**
+- **Phase 2 — Étape 2.1** : **[docs/PHASE2_ETAPE_2_1.md](./docs/PHASE2_ETAPE_2_1.md)**
+- **Phase 2 — Étape 2.2** : **[docs/PHASE2_ETAPE_2_2.md](./docs/PHASE2_ETAPE_2_2.md)**
+- **Phase 2 — Étape 2.3** : **[docs/PHASE2_ETAPE_2_3.md](./docs/PHASE2_ETAPE_2_3.md)**
+- **Phase 3 — Étape 3.1** : **[docs/PHASE3_ETAPE_3_1.md](./docs/PHASE3_ETAPE_3_1.md)**
+- **Phase 3 — Étape 3.3** : **[docs/PHASE3_ETAPE_3_3.md](./docs/PHASE3_ETAPE_3_3.md)**
+- Setup Supabase (legacy) : **[docs/SUPABASE_SETUP.md](./docs/SUPABASE_SETUP.md)**
 
 ## Business rules (rappel)
 

@@ -1,0 +1,62 @@
+# EAS lit ce fichier (à côté de eas.json), pas celui à la racine du monorepo
+
+# Sims locales
+../../_eas_sim
+../../_eas_sim2
+_eas_sim
+_eas_sim2
+**/_eas_sim
+**/_eas_sim2
+
+# Dépendances — réinstallées sur EAS
+node_modules
+**/node_modules
+../../node_modules
+
+# Exports / builds locaux
+build
+build/
+dist
+dist/
+dist-*
+.expo-bundle-test
+.expo-export-test
+.expo-export-test2
+.expo-test-bundle
+.expo-web-test
+.expo-web-test2
+**/.expo-export-test
+generated-native-icons
+**/generated-native-icons
+node_modules_clean_test
+**/node_modules_clean_test
+*.tgz
+.expo
+**/.expo
+
+# Next.js web (racine monorepo) — évite npm install racine sans deps Expo mobile
+../../package.json
+../../package-lock.json
+../../.next
+**/.next
+../../src
+../../public
+../../out
+../../.vercel
+
+# Logs dev
+../../eas-build-log*
+../../build-view.json
+
+# Docs / scripts
+../../docs
+../../scripts
+../../supabase
+
+# Secrets
+.env.local
+**/.env.local
+.env
+google-play-service-account.json
+../../.env.local
+../../google-play-service-account.json
