@@ -109,6 +109,7 @@ export default function RootLayout() {
           <Stack.Screen name="profile/gdpr" options={{ title: "RGPD 🔒" }} />
           <Stack.Screen name="exchange/request" options={{ title: "Demande d'échange" }} />
           <Stack.Screen name="exchange/[id]" options={{ title: "Échange en cours" }} />
+          <Stack.Screen name="exchange/payment" options={{ title: "Paiement" }} />
           <Stack.Screen
             name="notifications/index"
             options={{ title: "Notifications", headerShown: false, animation: "fade" }}

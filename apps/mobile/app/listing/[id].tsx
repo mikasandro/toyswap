@@ -16,18 +16,10 @@ import { fetchListingById, deleteMyListing } from "../../src/services/listingSer
 import { fetchListingExchangeState } from "../../src/services/exchangeService";
 import { ReportListingModal } from "../../src/components/ui/ReportListingModal";
 import { reportListing, type ReportReason } from "../../src/services/moderationService";
-import {
-  fetchSemanticMatches,
-  type SemanticMatchItem,
-} from "../../src/services/semanticMatchService";
-import { SemanticMatchList } from "../../src/components/SemanticMatchList";
 import { useAuthStore } from "../../src/stores/authStore";
 import { isSupabaseConfigured } from "../../src/lib/supabase";
 import {
-  FREE_SEMANTIC_MATCHES_LIMIT,
-  SUBSCRIPTION_NAME,
   formatListingAgeAndLocation,
-  isPremiumProfile,
 } from "@loopi/shared";
 import { CATEGORY_LABELS, getConditionOptions, colors, radius, spacing } from "../../src/theme/colors";
 import { text } from "../../src/theme/typography";
@@ -41,9 +33,8 @@ const LISTING_STATUS_LABELS: Record<string, string> = {
 
 export default function ListingDetailScreen() {
   const router = useRouter();
-  const { id, fresh } = useLocalSearchParams<{ id: string; fresh?: string }>();
+  const { id } = useLocalSearchParams<{ id: string; fresh?: string }>();
   const session = useAuthStore((s) => s.session);
-  const profile = useAuthStore((s) => s.profile);
   const { width, height } = useWindowDimensions();
   const slideWidth = width - spacing.md * 2;
   const photoViewerRef = useRef<ScrollView>(null);
@@ -54,13 +45,7 @@ export default function ListingDetailScreen() {
   const [reporting, setReporting] = useState(false);
   const [reportModalVisible, setReportModalVisible] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [semanticMatches, setSemanticMatches] = useState<SemanticMatchItem[]>([]);
-  const [matchesLoading, setMatchesLoading] = useState(false);
-  const [matchesError, setMatchesError] = useState<string | null>(null);
-  const [matchesTruncated, setMatchesTruncated] = useState(false);
-  const [hiddenMatchCount, setHiddenMatchCount] = useState(0);
   const [exchangeState, setExchangeState] = useState<ListingExchangeState | null>(null);
-  const isPremium = isPremiumProfile(profile);
 
   useEffect(() => {
     if (!id) return;
@@ -74,28 +59,6 @@ export default function ListingDetailScreen() {
       setLoading(false);
     })();
   }, [id]);
-
-  useEffect(() => {
-    if (!id || !listing || !session?.user || session.user.id !== listing.ownerId) return;
-    if (listing.isDonationOnly || fresh !== "1" || !isSupabaseConfigured) return;
-
-    (async () => {
-      setMatchesLoading(true);
-      setMatchesError(null);
-      try {
-        const result = await fetchSemanticMatches(id);
-        setSemanticMatches(result.matches);
-        setMatchesTruncated(result.truncated);
-        setHiddenMatchCount(result.hiddenCount);
-      } catch (error) {
-        setMatchesError(
-          error instanceof Error ? error.message : "Impossible de charger les matchs."
-        );
-      } finally {
-        setMatchesLoading(false);
-      }
-    })();
-  }, [id, listing, session?.user, fresh]);
 
   useEffect(() => {
     if (photoViewerIndex === null) return;
@@ -254,7 +217,9 @@ export default function ListingDetailScreen() {
       </ScrollView>
 
       <View style={styles.badgeRow}>
-        <Text style={styles.badge}>{CATEGORY_LABELS[listing.category]}</Text>
+        <Text style={styles.badge} numberOfLines={1} ellipsizeMode="tail">
+          {CATEGORY_LABELS[listing.category]}
+        </Text>
         <Text
           style={[
             styles.badge,
@@ -263,34 +228,44 @@ export default function ListingDetailScreen() {
               color: conditionDisplay.color,
             },
           ]}
+          numberOfLines={1}
+          ellipsizeMode="tail"
         >
           {conditionDisplay.emoji} {conditionDisplay.label}
         </Text>
-        <Text style={styles.badge}>
+        <Text style={styles.badge} numberOfLines={1} ellipsizeMode="tail">
           {listing.isDonationOnly ? "🎁 Don" : "🔄 Échange"}
         </Text>
         {hasAcceptedExchange ? (
-          <Text style={[styles.badge, styles.badgeReserved]}>
+          <Text style={[styles.badge, styles.badgeReserved]} numberOfLines={1} ellipsizeMode="tail">
             {LISTING_STATUS_LABELS.reserved}
           </Text>
         ) : pendingCount > 0 ? (
-          <Text style={[styles.badge, styles.badgePending]}>
+          <Text style={[styles.badge, styles.badgePending]} numberOfLines={1} ellipsizeMode="tail">
             {pendingCount} demande{pendingCount > 1 ? "s" : ""} en attente
           </Text>
         ) : null}
       </View>
 
-      <Text style={styles.title}>{listing.title}</Text>
-      <Text style={styles.meta}>
-        {listing.sizeLabel ? `${listing.sizeLabel} · ` : ""}
-        {formatListingAgeAndLocation(listing)}
-      </Text>
+      <View style={styles.titleBlock}>
+        <Text style={text.h1} numberOfLines={4} ellipsizeMode="tail">
+          {listing.title}
+        </Text>
+        <Text style={styles.meta} numberOfLines={2}>
+          {listing.sizeLabel ? `${listing.sizeLabel} · ` : ""}
+          {formatListingAgeAndLocation(listing)}
+        </Text>
+      </View>
 
       <View style={styles.ownerCard}>
         <Text style={styles.ownerAvatar}>👤</Text>
-        <View>
-          <Text style={styles.ownerName}>{listing.owner?.displayName ?? "Parent"}</Text>
-          <Text style={styles.ownerCity}>{listing.owner?.city ?? "France"}</Text>
+        <View style={styles.ownerInfo}>
+          <Text style={styles.ownerName} numberOfLines={1} ellipsizeMode="tail">
+            {listing.owner?.displayName ?? "Parent"}
+          </Text>
+          <Text style={styles.ownerCity} numberOfLines={1} ellipsizeMode="tail">
+            {listing.owner?.city ?? "France"}
+          </Text>
         </View>
       </View>
 
@@ -319,39 +294,6 @@ export default function ListingDetailScreen() {
 
       {isOwnListing ? (
         <>
-          {fresh === "1" && !listing.isDonationOnly ? (
-            <View style={styles.matchesSection}>
-              <Text style={styles.sectionTitle}>Annonces correspondantes ✨</Text>
-              <Text style={styles.matchesHint}>
-                Sélectionnées par similarité sémantique entre ce que vous proposez et ce que vous
-                souhaitez.
-                {!isPremium
-                  ? ` · ${FREE_SEMANTIC_MATCHES_LIMIT} matchs visibles en gratuit`
-                  : " · Matchs illimités"}
-              </Text>
-              {matchesError ? <Text style={styles.matchesError}>{matchesError}</Text> : null}
-              <SemanticMatchList
-                matches={semanticMatches}
-                loading={matchesLoading}
-                onPressMatch={(listingId) => router.push(`/listing/${listingId}`)}
-              />
-              {matchesTruncated && hiddenMatchCount > 0 ? (
-                <Pressable
-                  style={styles.upgradeBanner}
-                  onPress={() => router.push("/subscription")}
-                >
-                  <Text style={styles.upgradeTitle}>
-                    +{hiddenMatchCount} autre{hiddenMatchCount > 1 ? "s" : ""} match
-                    {hiddenMatchCount > 1 ? "s" : ""} disponible{hiddenMatchCount > 1 ? "s" : ""}
-                  </Text>
-                  <Text style={styles.upgradeText}>
-                    Passez à {SUBSCRIPTION_NAME} pour voir tous vos matchs sémantiques →
-                  </Text>
-                </Pressable>
-              ) : null}
-            </View>
-          ) : null}
-
           <View style={[styles.cta, styles.ctaDisabled]}>
             <Text style={styles.ctaText}>C&apos;est votre annonce</Text>
           </View>
@@ -511,6 +453,12 @@ const styles = StyleSheet.create({
   },
   badgeReserved: { backgroundColor: colors.blushMuted, color: colors.coral },
   badgePending: { backgroundColor: colors.mintMuted, color: colors.deep },
+  titleBlock: {
+    alignSelf: "stretch",
+    width: "100%",
+    marginBottom: spacing.xs,
+  },
+  meta: { color: colors.slate, marginTop: 6, lineHeight: 20 },
   pendingBanner: {
     marginTop: spacing.md,
     backgroundColor: colors.mintMuted,
@@ -519,8 +467,6 @@ const styles = StyleSheet.create({
   },
   pendingBannerText: { fontWeight: "700", fontSize: 14, color: colors.deep },
   pendingBannerHint: { ...text.caption, color: colors.slate, marginTop: 4 },
-  title: { fontSize: 24, fontWeight: "800", color: colors.deep },
-  meta: { color: colors.slate, marginTop: 6 },
   ownerCard: {
     flexDirection: "row",
     alignItems: "center",
@@ -533,22 +479,10 @@ const styles = StyleSheet.create({
     borderColor: "#E8ECF0",
   },
   ownerAvatar: { fontSize: 32 },
+  ownerInfo: { flex: 1, minWidth: 0 },
   ownerName: { fontWeight: "700", fontSize: 16 },
   ownerCity: { color: colors.slate, marginTop: 2 },
   sectionTitle: { fontWeight: "800", fontSize: 16, marginTop: spacing.lg, marginBottom: spacing.sm },
-  matchesSection: { marginTop: spacing.md },
-  matchesHint: { color: colors.slate, marginBottom: spacing.sm, lineHeight: 20 },
-  matchesError: { color: colors.error, marginBottom: spacing.sm },
-  upgradeBanner: {
-    marginTop: spacing.md,
-    backgroundColor: colors.sunshine,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: "rgba(255, 184, 0, 0.5)",
-  },
-  upgradeTitle: { fontWeight: "800", color: colors.deep, fontSize: 15 },
-  upgradeText: { color: colors.deep, marginTop: 4, lineHeight: 20, opacity: 0.9 },
   description: { color: colors.deep, lineHeight: 22 },
   cta: {
     marginTop: spacing.lg,

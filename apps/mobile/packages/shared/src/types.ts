@@ -28,8 +28,8 @@ export const FREE_SEMANTIC_MATCHES_LIMIT = 3;
 /** Alertes IA (mots-clés) gratuites à vie. */
 export const FREE_LISTING_ALERTS_LIMIT = 3;
 export const PREMIUM_SEMANTIC_MATCHES_TOP_K = 30;
-export const SERVICE_FEE_FREE_EUR = 0.99;
-export const SERVICE_FEE_PREMIUM_EUR = 0.5;
+export const SERVICE_FEE_FREE_EUR = 0.5;
+export const SERVICE_FEE_PREMIUM_EUR = 0;
 
 export function formatPriceEur(amount: number): string {
   return `${amount.toFixed(2).replace(".", ",")} €`;
@@ -133,9 +133,12 @@ export const MAX_LISTING_PHOTOS = 3;
 
 export const POINTS = {
   LISTING_CREATED: 300,
-  EXCHANGE_RECEIVED: 600,
+  EXCHANGE_RECEIVED: 100,
   REFERRAL_SUCCESS: 1000,
 } as const;
+
+/** Affichage uniforme sur les cartes annonces (indicatif visuel). */
+export const LISTING_DISPLAY_POINTS = 100;
 
 export type ToyCategory =
   | "peluches"
@@ -162,6 +165,14 @@ export type ToyCategory =
   | "puericulture";
 
 export type ToyCondition = "neuf" | "tres_bon" | "bon" | "correct" | "usure";
+
+/** Genre cible pour annonces Mode & Accessoires. */
+export type ListingGender = "boy" | "girl";
+
+export const LISTING_GENDER_LABELS: Record<ListingGender, string> = {
+  boy: "Garçon",
+  girl: "Fille",
+};
 
 export type ExchangeStatus =
   | "requested"
@@ -190,6 +201,7 @@ export interface Profile {
   latitude?: number;
   longitude?: number;
   geolocationEnabled?: boolean;
+  bio?: string;
   pointsTotal: number;
   subscriptionStatus: "none" | "active" | "past_due" | "canceled" | "trialing";
   premiumGraceUntil?: string;
@@ -216,16 +228,22 @@ export interface Listing {
   ageMax: number;
   sizeLabel?: string;
   isDonationOnly: boolean;
+  gender?: ListingGender;
   status: "draft" | "published" | "reserved" | "exchanged" | "archived";
   photos: string[];
   owner?: Pick<Profile, "displayName" | "city" | "avatarUrl">;
   distanceKm?: number;
 }
 
+import type { DeliveryMethod } from "./delivery";
+
+export type { DeliveryMethod } from "./delivery";
+
 export interface Exchange {
   id: string;
   type: "swap" | "don";
   status: ExchangeStatus;
+  deliveryMethod?: DeliveryMethod;
   initiatorId: string;
   recipientId: string;
   initiatorListingId?: string;

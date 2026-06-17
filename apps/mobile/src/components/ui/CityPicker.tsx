@@ -70,7 +70,9 @@ export function CityPicker({ value, onChange, onDetectCity }: CityPickerProps) {
     setDetectError(null);
     try {
       const city = await onDetectCity();
-      setQuery(city.name);
+      setSearchError(null);
+      setQuery("");
+      setCities(getPopularCities());
       onChange(city);
     } catch (error) {
       setDetectError(error instanceof Error ? error.message : "Détection impossible.");
@@ -89,7 +91,7 @@ export function CityPicker({ value, onChange, onDetectCity }: CityPickerProps) {
         </View>
       ) : (
         <Text style={styles.hint}>
-          Tapez au moins 2 lettres (ex. « Aubagne ») puis choisissez dans la liste.
+          Tapez au moins 2 lettres (ex. « Aubagne », « Marseille ») ou un code postal (ex. 13009).
         </Text>
       )}
 
@@ -113,7 +115,7 @@ export function CityPicker({ value, onChange, onDetectCity }: CityPickerProps) {
         style={styles.search}
         value={query}
         onChangeText={setQuery}
-        placeholder="Rechercher : Aubagne, Vitrolles…"
+        placeholder="Rechercher : Aubagne, Marseille, 13009…"
         placeholderTextColor={colors.slateLight}
         autoCorrect={false}
         autoCapitalize="words"
@@ -124,7 +126,7 @@ export function CityPicker({ value, onChange, onDetectCity }: CityPickerProps) {
       ) : null}
 
       {searching ? <ActivityIndicator color={colors.coral} style={styles.searchLoader} /> : null}
-      {searchError ? <Text style={styles.error}>{searchError}</Text> : null}
+      {searchError && !value ? <Text style={styles.error}>{searchError}</Text> : null}
 
       <FlatList
         ref={listRef}

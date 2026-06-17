@@ -1,7 +1,8 @@
-import { Link, useRouter } from "expo-router";
-import { useState } from "react";
+import { Link, useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -12,65 +13,218 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { isSupabaseConfigured } from "../../src/lib/supabase";
-import { useAuthStore } from "../../src/stores/authStore";
+import { AuthBrandHeader } from "../../src/components/ui/AuthBrandHeader";
+import { AuthOAuthButtons } from "../../src/components/ui/AuthOAuthButtons";
 import {
-  FREE_EXCHANGES_PER_MONTH,
-  FREE_PLAN_NAME,
-  SERVICE_FEE_FREE_EUR,
-  SUBSCRIPTION_NAME,
-  SUBSCRIPTION_INTRO_PRICE_EUR,
-  SUBSCRIPTION_PRICE_EUR,
-  formatPriceEur,
-} from "@loopi/shared";
+  EMPTY_SHIPPING_ADDRESS,
+  ShippingAddressForm,
+} from "../../src/components/ui/ShippingAddressForm";
+import { isSupabaseConfigured } from "../../src/lib/supabase";
+import { recordGdprConsent } from "../../src/services/authService";
+import { createShippingAddress } from "../../src/services/shippingService";
+import { useAuthStore } from "../../src/stores/authStore";
+import { SUBSCRIPTION_INTRO_PRICE_EUR, formatPriceEur } from "@loopi/shared";
+import type { ShippingAddressInput } from "@loopi/shared";
+import {
+  isAddressComplete,
+  saveOptionalAddressAndRefresh,
+} from "../../src/utils/postAuthRedirect";
 import { colors, radius, spacing } from "../../src/theme/colors";
+
+type RegisterStep = 1 | 2;
 
 export default function RegisterScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ step?: string; oauth?: string; needsGdpr?: string }>();
   const register = useAuthStore((s) => s.register);
+  const refreshProfile = useAuthStore((s) => s.refreshProfile);
   const loading = useAuthStore((s) => s.loading);
+  const session = useAuthStore((s) => s.session);
 
+  const isOAuthOnboarding = params.oauth === "1";
+  const needsGdprConsent = params.needsGdpr === "1";
+  const initialStep: RegisterStep =
+    isOAuthOnboarding || params.step === "2" ? 2 : 1;
+
+  const [step, setStep] = useState<RegisterStep>(initialStep);
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [gdprConsent, setGdprConsent] = useState(false);
   const [marketingConsent, setMarketingConsent] = useState(false);
   const [referralCode, setReferralCode] = useState("");
+  const [addressDraft, setAddressDraft] = useState<ShippingAddressInput>(EMPTY_SHIPPING_ADDRESS);
   const [error, setError] = useState<string | null>(null);
+  const [finishing, setFinishing] = useState(false);
 
-  async function handleRegister() {
-    if (!displayName.trim()) {
-      setError("Indique un prénom ou pseudo.");
-      return;
+  useEffect(() => {
+    if (isOAuthOnboarding && !session?.user) {
+      router.replace("/(auth)/login");
     }
-    if (!email.trim() || !email.includes("@")) {
-      setError("Adresse email invalide.");
-      return;
+  }, [isOAuthOnboarding, session?.user, router]);
+
+  useEffect(() => {
+    if (step === 2 && displayName.trim()) {
+      setAddressDraft((prev) =>
+        prev.fullName.trim() ? prev : { ...prev, fullName: displayName.trim() }
+      );
     }
-    if (password.length < 8) {
-      setError("Mot de passe : 8 caractères minimum.");
+  }, [step, displayName]);
+
+  useEffect(() => {
+    if (!isOAuthOnboarding || !session?.user) return;
+
+    const metadata = session.user.user_metadata ?? {};
+    const oauthName =
+      (typeof metadata.full_name === "string" && metadata.full_name) ||
+      (typeof metadata.name === "string" && metadata.name) ||
+      (typeof metadata.display_name === "string" && metadata.display_name) ||
+      "";
+
+    if (oauthName.trim()) {
+      setDisplayName(oauthName.trim());
+      setAddressDraft((prev) =>
+        prev.fullName.trim() ? prev : { ...prev, fullName: oauthName.trim() }
+      );
+    }
+  }, [isOAuthOnboarding, session?.user]);
+
+  const stepLabel = useMemo(() => {
+    if (isOAuthOnboarding) return "Étape 2/2";
+    return step === 1 ? "Étape 1/2" : "Étape 2/2";
+  }, [isOAuthOnboarding, step]);
+
+  const subtitle = useMemo(() => {
+    if (step === 1) return "Rejoins la communauté de parents";
+    return "Ajoute ton adresse pour la livraison et voir les distances sur les annonces.";
+  }, [step]);
+
+  function validateStep1(): string | null {
+    if (!displayName.trim()) return "Indique un prénom ou pseudo.";
+    if (!email.trim() || !email.includes("@")) return "Adresse email invalide.";
+    if (password.length < 8) return "Mot de passe : 8 caractères minimum.";
+    if (password !== confirmPassword) return "Les mots de passe ne correspondent pas.";
+    if (!gdprConsent) return "Le consentement RGPD est obligatoire.";
+    return null;
+  }
+
+  function handleContinue() {
+    const validationError = validateStep1();
+    if (validationError) {
+      setError(validationError);
       return;
     }
     setError(null);
+    setAddressDraft((prev) => ({ ...prev, fullName: displayName.trim() }));
+    setStep(2);
+  }
+
+  async function finishRegistration(saveAddress: boolean) {
+    setError(null);
+    setFinishing(true);
     try {
-      await register({
-        email,
-        password,
-        displayName,
-        gdprConsent,
-        marketingConsent,
-        referralCode: referralCode.trim() || undefined,
-      });
-      router.replace("/(tabs)/profile");
+      if (!isOAuthOnboarding) {
+        await register({
+          email,
+          password,
+          displayName,
+          gdprConsent,
+          marketingConsent,
+          referralCode: referralCode.trim() || undefined,
+        });
+      }
+
+      if (saveAddress && isAddressComplete(addressDraft)) {
+        await saveOptionalAddressAndRefresh(addressDraft, refreshProfile);
+      } else {
+        await refreshProfile();
+      }
+
+      router.replace("/(tabs)/search");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Inscription impossible.");
+    } finally {
+      setFinishing(false);
     }
   }
+
+  async function handleFinish() {
+    if (!isAddressComplete(addressDraft)) {
+      setError("Complétez tous les champs obligatoires ou passez cette étape.");
+      return;
+    }
+    await finishRegistration(true);
+  }
+
+  async function handleSkip() {
+    if (isOAuthOnboarding) {
+      await handleOAuthSkip();
+      return;
+    }
+    await finishRegistration(false);
+  }
+
+  const oauthStepBlocked = isOAuthOnboarding && needsGdprConsent && !gdprConsent;
+
+  async function ensureOAuthGdprRecorded(): Promise<boolean> {
+    if (!isOAuthOnboarding || !needsGdprConsent) return true;
+    if (!gdprConsent) {
+      setError("Le consentement RGPD est obligatoire.");
+      return false;
+    }
+    await recordGdprConsent(marketingConsent);
+    await refreshProfile();
+    return true;
+  }
+
+  async function handleOAuthFinish() {
+    setFinishing(true);
+    setError(null);
+    try {
+      const gdprOk = await ensureOAuthGdprRecorded();
+      if (!gdprOk) return;
+
+      if (isAddressComplete(addressDraft)) {
+        await createShippingAddress(addressDraft, { isDefault: true });
+        await refreshProfile();
+      }
+      router.replace("/(tabs)/search");
+    } catch (e) {
+      if (needsGdprConsent) {
+        setError(e instanceof Error ? e.message : "Impossible d'enregistrer le consentement.");
+        return;
+      }
+      Alert.alert(
+        "Adresse non enregistrée",
+        e instanceof Error ? e.message : "Ajoutez votre adresse depuis Profil → Mes adresses."
+      );
+      router.replace("/(tabs)/search");
+    } finally {
+      setFinishing(false);
+    }
+  }
+
+  async function handleOAuthSkip() {
+    setError(null);
+    setFinishing(true);
+    try {
+      const gdprOk = await ensureOAuthGdprRecorded();
+      if (!gdprOk) return;
+      router.replace("/(tabs)/search");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Impossible d'enregistrer le consentement.");
+    } finally {
+      setFinishing(false);
+    }
+  }
+
+  const busy = loading || finishing;
 
   if (!isSupabaseConfigured) {
     return (
       <View style={styles.center}>
-        <Text style={styles.emoji}>🔧</Text>
+        <Text style={styles.setupEmoji}>🔧</Text>
         <Text style={styles.title}>Supabase requis</Text>
         <Text style={styles.hint}>
           Configurez le fichier <Text style={styles.code}>.env</Text> avant de vous inscrire.
@@ -85,95 +239,159 @@ export default function RegisterScreen() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <Text style={styles.logo}>🧸 Loopi</Text>
-        <Text style={styles.subtitle}>Rejoins la communauté de parents</Text>
+        <AuthBrandHeader subtitle={subtitle} stepLabel={stepLabel} />
 
-        <View style={styles.planBox}>
-          <Text style={styles.planTitle}>{FREE_PLAN_NAME} — inscription gratuite</Text>
-          <Text style={styles.planLine}>
-            ✓ {FREE_EXCHANGES_PER_MONTH} échanges/mois · publication & navigation gratuites
-          </Text>
-          <Text style={styles.planLine}>
-            ✓ Frais de service : {formatPriceEur(SERVICE_FEE_FREE_EUR)}/envoi
-          </Text>
-          <Text style={styles.planPremium}>
-            Premium {SUBSCRIPTION_NAME} : {formatPriceEur(SUBSCRIPTION_PRICE_EUR)}/mois · échanges
-            illimités
-          </Text>
-        </View>
+        {step === 1 ? (
+          <>
+            <View style={styles.consentRow}>
+              <Switch value={gdprConsent} onValueChange={setGdprConsent} trackColor={{ true: colors.mint }} />
+              <Text style={styles.consentText}>
+                J&apos;accepte le traitement de mes données (RGPD) — obligatoire
+              </Text>
+            </View>
+            <View style={styles.consentRow}>
+              <Switch
+                value={marketingConsent}
+                onValueChange={setMarketingConsent}
+                trackColor={{ true: colors.mint }}
+              />
+              <Text style={styles.consentText}>Recevoir des infos et offres (optionnel)</Text>
+            </View>
 
-        <TextInput
-          style={styles.input}
-          placeholder="Prénom ou pseudo"
-          placeholderTextColor={colors.slate}
-          value={displayName}
-          onChangeText={setDisplayName}
-        />
-        <TextInput
-          style={styles.input}
-          placeholder="Email"
-          placeholderTextColor={colors.slate}
-          autoCapitalize="none"
-          keyboardType="email-address"
-          value={email}
-          onChangeText={setEmail}
-        />
-        <TextInput
-          style={styles.input}
-          placeholder="Mot de passe (8+ caractères)"
-          placeholderTextColor={colors.slate}
-          secureTextEntry
-          value={password}
-          onChangeText={setPassword}
-        />
+            <AuthOAuthButtons
+              loading={loading}
+              disabled={!gdprConsent}
+              gdprConsent={gdprConsent}
+              marketingConsent={marketingConsent}
+              onError={(message) => setError(message || null)}
+            />
 
-        <TextInput
-          style={styles.input}
-          placeholder="Code parrain (optionnel)"
-          placeholderTextColor={colors.slate}
-          autoCapitalize="characters"
-          value={referralCode}
-          onChangeText={setReferralCode}
-        />
-        <Text style={styles.referralHint}>
-          Avec un code parrain : 1er mois Premium à {formatPriceEur(SUBSCRIPTION_INTRO_PRICE_EUR)}.
-        </Text>
+            <Text style={styles.or}>ou s&apos;inscrire par email</Text>
 
-        <View style={styles.consentRow}>
-          <Switch value={gdprConsent} onValueChange={setGdprConsent} trackColor={{ true: colors.mint }} />
-          <Text style={styles.consentText}>
-            J&apos;accepte le traitement de mes données (RGPD) — obligatoire
-          </Text>
-        </View>
-        <View style={styles.consentRow}>
-          <Switch
-            value={marketingConsent}
-            onValueChange={setMarketingConsent}
-            trackColor={{ true: colors.mint }}
-          />
-          <Text style={styles.consentText}>Recevoir des infos et offres (optionnel)</Text>
-        </View>
+            <TextInput
+              style={styles.input}
+              placeholder="Prénom ou pseudo"
+              placeholderTextColor={colors.slate}
+              value={displayName}
+              onChangeText={setDisplayName}
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="Email"
+              placeholderTextColor={colors.slate}
+              autoCapitalize="none"
+              keyboardType="email-address"
+              value={email}
+              onChangeText={setEmail}
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="Mot de passe (8+ caractères)"
+              placeholderTextColor={colors.slate}
+              secureTextEntry
+              value={password}
+              onChangeText={setPassword}
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="Confirmer le mot de passe"
+              placeholderTextColor={colors.slate}
+              secureTextEntry
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+            />
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+            <TextInput
+              style={styles.input}
+              placeholder="Code parrain (optionnel)"
+              placeholderTextColor={colors.slate}
+              autoCapitalize="characters"
+              value={referralCode}
+              onChangeText={setReferralCode}
+            />
+            <Text style={styles.referralHint}>
+              Avec un code parrain : 1er mois Premium à {formatPriceEur(SUBSCRIPTION_INTRO_PRICE_EUR)}.
+            </Text>
 
-        <Pressable
-          style={[styles.button, (loading || !gdprConsent) && styles.buttonDisabled]}
-          onPress={handleRegister}
-          disabled={loading || !gdprConsent}
-        >
-          {loading ? (
-            <ActivityIndicator color={colors.white} />
-          ) : (
-            <Text style={styles.buttonText}>Créer mon compte</Text>
-          )}
-        </Pressable>
+            {error ? <Text style={styles.error}>{error}</Text> : null}
 
-        <Text style={styles.footer}>
-          Déjà inscrit ?{" "}
-          <Link href="/(auth)/login" style={styles.link}>
-            Se connecter
-          </Link>
-        </Text>
+            <Pressable
+              style={[styles.button, !gdprConsent && styles.buttonDisabled]}
+              onPress={handleContinue}
+              disabled={!gdprConsent}
+            >
+              <Text style={styles.buttonText}>Continuer</Text>
+            </Pressable>
+
+            <Text style={styles.footer}>
+              Déjà inscrit ?{" "}
+              <Link href="/(auth)/login" style={styles.link}>
+                Se connecter
+              </Link>
+            </Text>
+          </>
+        ) : (
+          <>
+            {!isOAuthOnboarding ? (
+              <Pressable onPress={() => setStep(1)} hitSlop={8}>
+                <Text style={styles.backLink}>← Retour</Text>
+              </Pressable>
+            ) : null}
+
+            {isOAuthOnboarding && needsGdprConsent ? (
+              <>
+                <View style={styles.consentRow}>
+                  <Switch
+                    value={gdprConsent}
+                    onValueChange={setGdprConsent}
+                    trackColor={{ true: colors.mint }}
+                  />
+                  <Text style={styles.consentText}>
+                    J&apos;accepte le traitement de mes données (RGPD) — obligatoire
+                  </Text>
+                </View>
+                <View style={styles.consentRow}>
+                  <Switch
+                    value={marketingConsent}
+                    onValueChange={setMarketingConsent}
+                    trackColor={{ true: colors.mint }}
+                  />
+                  <Text style={styles.consentText}>Recevoir des infos et offres (optionnel)</Text>
+                </View>
+              </>
+            ) : null}
+
+            <ShippingAddressForm
+              value={addressDraft}
+              onChange={setAddressDraft}
+              autoLoad={false}
+              sectionTitle="Adresse de livraison"
+              disabled={busy}
+            />
+
+            {error ? <Text style={styles.error}>{error}</Text> : null}
+
+            <Pressable
+              style={[styles.button, (busy || oauthStepBlocked) && styles.buttonDisabled]}
+              onPress={() => void (isOAuthOnboarding ? handleOAuthFinish() : handleFinish())}
+              disabled={busy || oauthStepBlocked}
+            >
+              {busy ? (
+                <ActivityIndicator color={colors.white} />
+              ) : (
+                <Text style={styles.buttonText}>Terminer</Text>
+              )}
+            </Pressable>
+
+            <Pressable
+              style={[styles.skipButton, (busy || oauthStepBlocked) && styles.buttonDisabled]}
+              onPress={() => void handleSkip()}
+              disabled={busy || oauthStepBlocked}
+            >
+              <Text style={styles.skipButtonText}>Passer cette étape</Text>
+            </Pressable>
+          </>
+        )}
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -181,24 +399,19 @@ export default function RegisterScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  container: { padding: spacing.lg, gap: spacing.md },
+  container: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl },
   center: { flex: 1, justifyContent: "center", alignItems: "center", padding: spacing.lg },
-  emoji: { fontSize: 48, marginBottom: spacing.md },
+  setupEmoji: { fontSize: 48, marginBottom: spacing.md },
   title: { fontSize: 22, fontWeight: "800", color: colors.deep },
   hint: { marginTop: spacing.sm, textAlign: "center", color: colors.slate, lineHeight: 22 },
   code: { fontWeight: "700", color: colors.coral },
-  logo: { fontSize: 28, fontWeight: "900", color: colors.deep, textAlign: "center" },
-  subtitle: { textAlign: "center", color: colors.slate, marginBottom: spacing.md },
-  planBox: {
-    backgroundColor: colors.mintMuted,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    marginBottom: spacing.sm,
-    gap: 4,
+  or: {
+    textAlign: "center",
+    color: colors.slateLight,
+    fontSize: 13,
+    marginTop: spacing.xs,
+    marginBottom: spacing.xs,
   },
-  planTitle: { fontWeight: "800", color: colors.deep, fontSize: 14, marginBottom: 4 },
-  planLine: { color: colors.slate, fontSize: 12, lineHeight: 18 },
-  planPremium: { color: colors.deep, fontSize: 12, marginTop: 6, fontWeight: "600" },
   input: {
     backgroundColor: colors.white,
     borderRadius: radius.md,
@@ -215,6 +428,7 @@ const styles = StyleSheet.create({
   },
   consentRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   consentText: { flex: 1, color: colors.slate, fontSize: 13, lineHeight: 18 },
+  backLink: { color: colors.coral, fontWeight: "700", marginBottom: spacing.xs },
   button: {
     backgroundColor: colors.coral,
     borderRadius: radius.md,
@@ -222,8 +436,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginTop: spacing.sm,
   },
+  skipButton: {
+    backgroundColor: colors.white,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
   buttonDisabled: { opacity: 0.6 },
   buttonText: { color: colors.white, fontWeight: "800", fontSize: 16 },
+  skipButtonText: { color: colors.deep, fontWeight: "700", fontSize: 15 },
   error: { color: colors.error, textAlign: "center" },
   footer: { textAlign: "center", color: colors.slate, marginTop: spacing.md },
   link: { color: colors.coral, fontWeight: "700" },

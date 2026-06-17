@@ -7,7 +7,7 @@ export function PointsLegendCard() {
     <View style={styles.legend}>
       <Text style={styles.legendTitle}>Comment gagner des points ? ✨</Text>
       <Text style={styles.legendItem}>📦 Publier un jouet = 300 pts</Text>
-      <Text style={styles.legendItem}>✅ Recevoir un échange = 600 pts</Text>
+      <Text style={styles.legendItem}>✅ Échange ou don confirmé = 100 pts</Text>
       <Text style={styles.legendItem}>👥 Parrainer un ami = 1000 pts</Text>
       <Text style={styles.legendItem}>
         🏅 Badges débloqués à 300, 900, 1500, 3000, 4500 et 6000 pts

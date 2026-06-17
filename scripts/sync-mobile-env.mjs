@@ -39,6 +39,13 @@ if (existsSync(easPath)) {
 const supabaseUrl = pick("SUPABASE_URL", "EXPO_PUBLIC_SUPABASE_URL") || easEnv.EXPO_PUBLIC_SUPABASE_URL || "";
 const supabaseAnon =
   pick("SUPABASE_ANON_KEY", "EXPO_PUBLIC_SUPABASE_ANON_KEY") || easEnv.EXPO_PUBLIC_SUPABASE_ANON_KEY || "";
+
+if (supabaseAnon.startsWith("sb_publishable_")) {
+  console.warn(
+    "⚠️  Clé sb_publishable_ détectée : préférez la clé anon JWT (eyJ...) pour l'app mobile."
+  );
+  console.warn("   Dashboard Supabase → Settings → API → anon / legacy anon key");
+}
 const stripePk = pick("EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY") || easEnv.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY || "";
 const apiUrl = pick("EXPO_PUBLIC_API_URL") || easEnv.EXPO_PUBLIC_API_URL || "https://loopi.vercel.app";
 const easProjectId =

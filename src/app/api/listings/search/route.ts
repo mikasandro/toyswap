@@ -42,6 +42,9 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const rawQuery = url.searchParams.get("q")?.trim() ?? "";
     const category = url.searchParams.get("category");
+    const categoriesParam = url.searchParams.get("categories");
+    const gender = url.searchParams.get("gender");
+    const isDonationOnlyParam = url.searchParams.get("isDonationOnly");
     const topK = Number.parseInt(url.searchParams.get("topK") ?? "50", 10);
 
     if (rawQuery.length < 2) {
@@ -92,7 +95,7 @@ export async function GET(request: Request) {
       .select(
         `
         id, owner_id, title, description, category, condition,
-        age_min, age_max, is_donation_only, status,
+        age_min, age_max, is_donation_only, listing_gender, status,
         listing_photos ( storage_path, sort_order ),
         profiles!listings_owner_id_fkey ( display_name, city, avatar_url, latitude, longitude )
       `
@@ -105,6 +108,9 @@ export async function GET(request: Request) {
     }
 
     const supabaseUrl = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+    const categoryFilter = categoriesParam
+      ? categoriesParam.split(",").map((value) => value.trim()).filter(Boolean)
+      : null;
 
     const results = (listings ?? [])
       .map((listing) => {
@@ -132,6 +138,10 @@ export async function GET(request: Request) {
           ageMin: listing.age_min,
           ageMax: listing.age_max,
           isDonationOnly: listing.is_donation_only,
+          gender:
+            listing.listing_gender === "boy" || listing.listing_gender === "girl"
+              ? listing.listing_gender
+              : undefined,
           status: listing.status,
           photos,
           owner: profileRow
@@ -145,6 +155,21 @@ export async function GET(request: Request) {
             : undefined,
           semanticScore: (scoreById.get(listing.id) ?? 0) as number,
         };
+      })
+      .filter((listing) => {
+        if (categoryFilter?.length && !categoryFilter.includes(listing.category)) {
+          return false;
+        }
+        if (gender && listing.gender !== gender) {
+          return false;
+        }
+        if (isDonationOnlyParam === "1" && !listing.isDonationOnly) {
+          return false;
+        }
+        if (isDonationOnlyParam === "0" && listing.isDonationOnly) {
+          return false;
+        }
+        return true;
       })
       .sort((a, b) => b.semanticScore - a.semanticScore);
 

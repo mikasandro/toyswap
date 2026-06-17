@@ -23,12 +23,14 @@ import { SizePicker } from "../../src/components/ui/SizePicker";
 import { ToyAgeRangePicker } from "../../src/components/ui/ToyAgeRangePicker";
 import { useAuthStore } from "../../src/stores/authStore";
 import { isSupabaseConfigured } from "../../src/lib/supabase";
-import { colors, radius, shadows, spacing } from "../../src/theme/colors";
-import type { ToyCategory, ToyCondition } from "@loopi/shared";
+import { colors, pastel, radius, shadows, spacing } from "../../src/theme/colors";
+import type { ListingGender, ToyCategory, ToyCondition } from "@loopi/shared";
 import {
   CLOTHING_DEFAULT_AGE,
   DEFAULT_TOY_AGE_FROM,
   DEFAULT_TOY_AGE_TO,
+  isModeCategory,
+  LISTING_GENDER_LABELS,
   MAX_LISTING_PHOTOS,
   TOY_AGE_OPTIONS,
   categoryShowsRecommendedAge,
@@ -67,6 +69,7 @@ export default function CreateListingScreen() {
   const [ageTo, setAgeTo] = useState<ToyAgeLabel>(DEFAULT_TOY_AGE_TO);
   const [ageRangeError, setAgeRangeError] = useState<string | null>(null);
   const [isDonationOnly, setIsDonationOnly] = useState(false);
+  const [listingGender, setListingGender] = useState<ListingGender | null>(null);
   const [wantedDescription, setWantedDescription] = useState("");
   const [sizeLabel, setSizeLabel] = useState<string | undefined>();
   const [photoUris, setPhotoUris] = useState<string[]>([]);
@@ -83,7 +86,7 @@ export default function CreateListingScreen() {
 
   useEffect(() => {
     if (!isSupabaseConfigured) {
-      router.replace("/(tabs)");
+      router.replace("/(tabs)/search");
       return;
     }
     if (!session?.user) {
@@ -109,6 +112,7 @@ export default function CreateListingScreen() {
         setCategory(listing.category);
         setCondition(listing.condition);
         setIsDonationOnly(listing.isDonationOnly);
+        setListingGender(listing.gender ?? null);
         setWantedDescription(listing.wantedDescription ?? "");
         setPhotoUris(listing.photos);
 
@@ -130,6 +134,9 @@ export default function CreateListingScreen() {
   useEffect(() => {
     if (isEdit) return;
     setSizeLabel(undefined);
+    if (!isModeCategory(category)) {
+      setListingGender(null);
+    }
   }, [category, isEdit]);
 
   if (!isSupabaseConfigured || !session?.user) {
@@ -229,6 +236,10 @@ export default function CreateListingScreen() {
       setError(category === "chaussures" ? "Sélectionnez une pointure." : "Sélectionnez une taille.");
       return;
     }
+    if (isModeCategory(category) && !listingGender) {
+      setError("Indiquez si l'annonce est pour Garçon ou Fille.");
+      return;
+    }
     const wanted = wantedDescription.trim();
     if (!isDonationOnly && wanted.length > 0 && wanted.length < 3) {
       setError("Précisez ce que vous souhaitez (3 caractères minimum) ou laissez vide.");
@@ -255,6 +266,7 @@ export default function CreateListingScreen() {
           ageMax,
           sizeLabel: storedSizeLabel,
           isDonationOnly,
+          gender: isModeCategory(category) ? listingGender : null,
           wantedDescription: isDonationOnly ? undefined : wanted || undefined,
           photoUris,
         });
@@ -271,6 +283,7 @@ export default function CreateListingScreen() {
         ageMax,
         sizeLabel: storedSizeLabel,
         isDonationOnly,
+        gender: isModeCategory(category) ? listingGender : null,
         wantedDescription: isDonationOnly ? undefined : wanted || undefined,
         photoUris,
         ownerId,
@@ -278,7 +291,7 @@ export default function CreateListingScreen() {
       });
       setSubmitStep("Mise à jour de vos points…");
       await refreshProfile();
-      router.replace(`/listing/${id}?fresh=1`);
+      router.replace(`/listing/${id}`);
     } catch (e) {
       setError(getErrorMessage(e, "Erreur publication"));
     } finally {
@@ -289,46 +302,43 @@ export default function CreateListingScreen() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <View style={styles.photoHeader}>
-        <View style={styles.photoHeaderText}>
-          <Text style={styles.label}>Photos ({photoUris.length}/{MAX_LISTING_PHOTOS}) *</Text>
-          <Text style={styles.photoHint}>Au moins 1 photo · visible sur l&apos;annonce</Text>
-        </View>
-        <View style={styles.modeToggleRow}>
-          <Pressable
-            style={[styles.modeBtn, !isDonationOnly ? styles.modeBtnSelected : styles.modeBtnUnselected]}
-            onPress={() => setIsDonationOnly(false)}
-            accessibilityRole="button"
-            accessibilityState={{ selected: !isDonationOnly }}
-            accessibilityLabel="Échange"
+      <View style={styles.modeToggleRow}>
+        <Pressable
+          style={[styles.modeBtn, !isDonationOnly ? styles.modeBtnSelected : styles.modeBtnUnselected]}
+          onPress={() => setIsDonationOnly(false)}
+          accessibilityRole="button"
+          accessibilityState={{ selected: !isDonationOnly }}
+          accessibilityLabel="Échange"
+        >
+          <Text
+            style={[
+              styles.modeBtnText,
+              !isDonationOnly ? styles.modeBtnTextSelected : styles.modeBtnTextUnselected,
+            ]}
           >
-            <Text
-              style={[
-                styles.modeBtnText,
-                !isDonationOnly ? styles.modeBtnTextSelected : styles.modeBtnTextUnselected,
-              ]}
-            >
-              🔄 Échange
-            </Text>
-          </Pressable>
-          <Pressable
-            style={[styles.modeBtn, isDonationOnly ? styles.modeBtnSelected : styles.modeBtnUnselected]}
-            onPress={() => setIsDonationOnly(true)}
-            accessibilityRole="button"
-            accessibilityState={{ selected: isDonationOnly }}
-            accessibilityLabel="Don"
+            🔄 Échange
+          </Text>
+        </Pressable>
+        <Pressable
+          style={[styles.modeBtn, isDonationOnly ? styles.modeBtnSelected : styles.modeBtnUnselected]}
+          onPress={() => setIsDonationOnly(true)}
+          accessibilityRole="button"
+          accessibilityState={{ selected: isDonationOnly }}
+          accessibilityLabel="Don"
+        >
+          <Text
+            style={[
+              styles.modeBtnText,
+              isDonationOnly ? styles.modeBtnTextSelected : styles.modeBtnTextUnselected,
+            ]}
           >
-            <Text
-              style={[
-                styles.modeBtnText,
-                isDonationOnly ? styles.modeBtnTextSelected : styles.modeBtnTextUnselected,
-              ]}
-            >
-              🎁 Don
-            </Text>
-          </Pressable>
-        </View>
+            🎁 Don
+          </Text>
+        </Pressable>
       </View>
+
+      <Text style={styles.label}>Photos ({photoUris.length}/{MAX_LISTING_PHOTOS}) *</Text>
+      <Text style={styles.photoHint}>Au moins 1 photo · visible sur l&apos;annonce</Text>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photoRow}>
         {photoUris.map((uri) => (
@@ -357,7 +367,7 @@ export default function CreateListingScreen() {
       />
       <Text style={styles.hint}>{title.length}/80</Text>
 
-      <Text style={styles.label}>Description</Text>
+      <Text style={styles.label}>Description (optionnelle)</Text>
       <TextInput
         style={[styles.input, styles.textArea]}
         placeholder="État, contenu, marque, défauts éventuels…"
@@ -366,10 +376,35 @@ export default function CreateListingScreen() {
         onChangeText={setDescription}
         multiline
         numberOfLines={4}
+        maxLength={2000}
       />
 
       <Text style={styles.label}>Catégorie</Text>
       <GroupedCategoryChips selected={category} onSelect={setCategory} />
+
+      {isModeCategory(category) ? (
+        <>
+          <Text style={styles.label}>Pour qui ? *</Text>
+          <View style={styles.genderRow}>
+            {(["boy", "girl"] as const).map((gender) => {
+              const selected = listingGender === gender;
+              return (
+                <Pressable
+                  key={gender}
+                  style={[styles.genderBtn, selected && styles.genderBtnSelected]}
+                  onPress={() => setListingGender(gender)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                >
+                  <Text style={[styles.genderBtnText, selected && styles.genderBtnTextSelected]}>
+                    {LISTING_GENDER_LABELS[gender]}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </>
+      ) : null}
 
       <ConditionPicker category={category} value={condition} onChange={setCondition} />
 
@@ -407,7 +442,7 @@ export default function CreateListingScreen() {
             maxLength={500}
           />
           <Text style={styles.hint}>
-            Optionnel mais recommandé — améliore les matchs sémantiques ({wantedDescription.length}/500)
+            Optionnel — aide les autres parents à proposer un échange pertinent ({wantedDescription.length}/500)
           </Text>
         </>
       ) : null}
@@ -438,27 +473,19 @@ const styles = StyleSheet.create({
   loading: { flex: 1, alignItems: "center", justifyContent: "center" },
   content: { padding: spacing.md, paddingBottom: spacing.xl },
   label: { fontWeight: "700", color: colors.deep, marginTop: spacing.md },
-  photoHeader: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: spacing.sm,
-    marginTop: spacing.sm,
-  },
-  photoHeaderText: { flex: 1, minWidth: 0 },
-  photoHint: { color: colors.slate, fontSize: 12, marginTop: 4 },
   modeToggleRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.sm,
-    marginTop: spacing.md,
-    flexShrink: 0,
+    justifyContent: "center",
+    gap: spacing.md,
+    marginTop: spacing.sm,
+    marginBottom: spacing.md,
   },
   modeBtn: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 10,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 14,
     borderRadius: radius.pill,
-    minWidth: 88,
+    minWidth: 120,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 2,
@@ -479,6 +506,34 @@ const styles = StyleSheet.create({
   },
   modeBtnTextSelected: { color: colors.white },
   modeBtnTextUnselected: { color: colors.white },
+  photoHint: { color: colors.slate, fontSize: 12, marginTop: 4 },
+  genderRow: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+  },
+  genderBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: radius.pill,
+    alignItems: "center",
+    backgroundColor: colors.white,
+    borderWidth: 2,
+    borderColor: colors.border,
+    ...shadows.soft,
+  },
+  genderBtnSelected: {
+    backgroundColor: pastel.sky,
+    borderColor: colors.sky,
+  },
+  genderBtnText: {
+    fontWeight: "700",
+    fontSize: 14,
+    color: colors.deep,
+  },
+  genderBtnTextSelected: {
+    color: colors.sky,
+  },
   hint: { color: colors.slate, fontSize: 13, marginTop: 4 },
   input: {
     backgroundColor: colors.white,

@@ -25,6 +25,12 @@ import {
   getServiceFeeEurForExchange,
 } from "../../packages/shared/src/pricing";
 export { hasUserPaidServiceFee } from "../../packages/shared/src/exchange-participants";
+export {
+  getCheckoutShipmentUserId,
+  hasDonReceiverPaidFees,
+  canDonShipperProceed,
+} from "../../packages/shared/src/exchange-participants";
+export { isHandDelivery } from "../../packages/shared/src/delivery";
 
 export {
   FREE_EXCHANGES_PER_MONTH,
@@ -49,7 +55,6 @@ export {
   getBundleServiceFeeEur,
   getBundleServiceFeeCents,
   getServiceFeeEurForExchange,
-  hasUserPaidServiceFee,
 };
 
 export const SUBSCRIPTION_PRICE_CENTS = Math.round(SUBSCRIPTION_PRICE_EUR * 100);

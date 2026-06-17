@@ -23,7 +23,7 @@
       },
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "https://dfmhntsehnocdzdjrmew.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_MJMoKYrLeS25nXC28Agorw_B6vZUlPU",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRmbWhudHNlaG5vY2R6ZGpybWV3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk5NTg3MDcsImV4cCI6MjA5NTUzNDcwN30.BsjTuZvIBpG_-ARfLNz3D_0UW2bPNm9iDor6RvDO0z4",
         "EXPO_PUBLIC_API_URL": "https://toyswap.vercel.app",
         "EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY": "pk_test_51Tc1cILvxjNIeMA2Fl7iVlmr8EWbTz0YJZquFcQ23JI0JVBrc9SyMOqFRhfFSKHy4nMfMuUFOHVLomvRy5qT8wUm00Fl8lS6tC",
         "EXPO_PUBLIC_EAS_PROJECT_ID": "87aef285-8937-41bb-8c4f-97f68c1a09f5",
@@ -46,7 +46,7 @@
       },
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "https://dfmhntsehnocdzdjrmew.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_MJMoKYrLeS25nXC28Agorw_B6vZUlPU",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRmbWhudHNlaG5vY2R6ZGpybWV3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk5NTg3MDcsImV4cCI6MjA5NTUzNDcwN30.BsjTuZvIBpG_-ARfLNz3D_0UW2bPNm9iDor6RvDO0z4",
         "EXPO_PUBLIC_API_URL": "https://toyswap.vercel.app",
         "EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY": "pk_test_51Tc1cILvxjNIeMA2Fl7iVlmr8EWbTz0YJZquFcQ23JI0JVBrc9SyMOqFRhfFSKHy4nMfMuUFOHVLomvRy5qT8wUm00Fl8lS6tC",
         "EXPO_PUBLIC_EAS_PROJECT_ID": "87aef285-8937-41bb-8c4f-97f68c1a09f5",

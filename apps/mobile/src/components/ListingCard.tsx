@@ -1,6 +1,6 @@
 import { formatListingAgeAndLocation, type Listing } from "@loopi/shared";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
-import { CATEGORY_LABELS, CATEGORY_STYLES, colors, radius, shadows, spacing } from "../theme/colors";
+import { CATEGORY_LABELS, getListingVisualStyle, colors, radius, shadows, spacing } from "../theme/colors";
 import { text } from "../theme/typography";
 
 interface ListingCardProps {
@@ -10,10 +10,10 @@ interface ListingCardProps {
 
 export function ListingCard({ listing, onPress }: ListingCardProps) {
   const photoUri = listing.photos[0];
-  const catStyle = CATEGORY_STYLES[listing.category] ?? CATEGORY_STYLES.autre;
+  const catStyle = getListingVisualStyle(listing);
 
   return (
-    <Pressable style={styles.card} onPress={onPress}>
+    <Pressable style={[styles.card, { backgroundColor: catStyle.cardBg }]} onPress={onPress}>
       <View style={styles.thumb}>
         {photoUri ? (
           <Image source={{ uri: photoUri }} style={styles.thumbImage} />
@@ -66,7 +66,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   thumbEmoji: { fontSize: 28 },
-  content: { flex: 1 },
+  content: { flex: 1, minWidth: 0 },
   badge: {
     alignSelf: "flex-start",
     backgroundColor: colors.mint,

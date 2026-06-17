@@ -1,12 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import {
-  FREE_EXCHANGES_PER_MONTH,
-  FREE_PLAN_NAME,
-  SUBSCRIPTION_NAME,
-  formatPriceEur,
-  SERVICE_FEE_FREE_EUR,
-} from "@loopi/shared";
+import { FREE_EXCHANGES_PER_MONTH, SUBSCRIPTION_NAME } from "@loopi/shared";
 import { colors, radius, spacing } from "../../theme/colors";
 import { text } from "../../theme/typography";
 
@@ -47,10 +41,6 @@ export function ExchangeQuotaCard({
           <View style={styles.track}>
             <View style={[styles.fill, { width: `${progress * 100}%` }, atLimit && styles.fillFull]} />
           </View>
-          <Text style={styles.hint}>
-            Plan {FREE_PLAN_NAME} · reset automatique le 1er du mois · frais{" "}
-            {formatPriceEur(SERVICE_FEE_FREE_EUR)}/envoi
-          </Text>
         </>
       )}
 
@@ -130,12 +120,6 @@ const styles = StyleSheet.create({
   },
   fillFull: {
     backgroundColor: colors.coral,
-  },
-  hint: {
-    fontFamily: text.caption.fontFamily,
-    fontSize: 12,
-    color: colors.slate,
-    lineHeight: 17,
   },
   warn: {
     fontFamily: text.caption.fontFamily,

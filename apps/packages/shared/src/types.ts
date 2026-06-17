@@ -2,8 +2,8 @@ export const FREE_PLAN_NAME = "Loopi Gratuit";
 export const SUBSCRIPTION_NAME = "Loopi Illimité";
 export const SUBSCRIPTION_PRICE_EUR = 3.9;
 export const FREE_EXCHANGES_PER_MONTH = 3;
-export const SERVICE_FEE_FREE_EUR = 0.99;
-export const SERVICE_FEE_PREMIUM_EUR = 0.5;
+export const SERVICE_FEE_FREE_EUR = 0.5;
+export const SERVICE_FEE_PREMIUM_EUR = 0;
 
 export function formatPriceEur(amount: number): string {
   return `${amount.toFixed(2).replace(".", ",")} €`;

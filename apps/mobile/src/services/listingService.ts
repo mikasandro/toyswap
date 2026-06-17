@@ -1,5 +1,5 @@
 import * as FileSystem from "expo-file-system/legacy";
-import type { Listing, ToyCategory, ToyCondition } from "@loopi/shared";
+import type { Listing, ListingGender, ToyCategory, ToyCondition } from "@loopi/shared";
 import { MAX_LISTING_PHOTOS, normalizeSizeLabel } from "@loopi/shared";
 import { isSupabaseConfigured, supabase } from "../lib/supabase";
 import { syncMyBadges } from "./badgeService";
@@ -13,6 +13,10 @@ import { haversineDistanceKm, hasValidCoordinates, type ViewerLocation } from ".
 
 export interface ListingFilters {
   category?: ToyCategory;
+  categories?: ToyCategory[];
+  gender?: ListingGender;
+  genders?: ListingGender[];
+  isDonationOnly?: boolean;
   ageMin?: number;
   ageMax?: number;
   condition?: ToyCondition;
@@ -44,6 +48,7 @@ function mapRow(
   age_max: number;
   size_label?: string | null;
   is_donation_only: boolean;
+  listing_gender?: string | null;
   status: Listing["status"];
   listing_photos?: { storage_path: string; sort_order: number }[];
   profiles?:
@@ -92,6 +97,10 @@ function mapRow(
     ageMax: row.age_max,
     sizeLabel: row.size_label ?? undefined,
     isDonationOnly: row.is_donation_only,
+    gender:
+      row.listing_gender === "boy" || row.listing_gender === "girl"
+        ? row.listing_gender
+        : undefined,
     status: row.status,
     photos: (row.listing_photos ?? [])
       .sort((a, b) => a.sort_order - b.sort_order)
@@ -273,7 +282,7 @@ export async function fetchListingForEdit(
     .select(
       `
       id, owner_id, title, description, category, condition,
-      age_min, age_max, size_label, is_donation_only, wanted_description, status,
+      age_min, age_max, size_label, is_donation_only, listing_gender, wanted_description, status,
       listing_photos ( storage_path, sort_order )
     `
     )
@@ -303,6 +312,7 @@ export async function updateListing(
     ageMax: number;
     sizeLabel?: string;
     isDonationOnly: boolean;
+    gender?: ListingGender | null;
     wantedDescription?: string;
     photoUris: string[];
   }
@@ -354,13 +364,14 @@ export async function updateListing(
     .from("listings")
     .update({
       title: input.title,
-      description: input.description,
+      description: input.description.trim(),
       category: input.category,
       condition: input.condition,
       age_min: input.ageMin,
       age_max: input.ageMax,
       size_label: normalizeSizeLabel(input.sizeLabel) ?? null,
       is_donation_only: input.isDonationOnly,
+      listing_gender: input.gender ?? null,
       wanted_description: input.isDonationOnly ? null : input.wantedDescription?.trim() || null,
       updated_at: new Date().toISOString(),
     })
@@ -399,7 +410,7 @@ export async function fetchListings(
     .select(
       `
       id, owner_id, title, description, category, condition,
-      age_min, age_max, size_label, is_donation_only, status,
+      age_min, age_max, size_label, is_donation_only, listing_gender, status,
       listing_photos ( storage_path, sort_order ),
       profiles!listings_owner_id_fkey ( display_name, city, avatar_url, latitude, longitude )
     `
@@ -409,6 +420,16 @@ export async function fetchListings(
     .limit(50);
 
   if (filters.category) query = query.eq("category", filters.category);
+  if (filters.categories?.length) query = query.in("category", filters.categories);
+  if (filters.genders?.length) {
+    query =
+      filters.genders.length === 1
+        ? query.eq("listing_gender", filters.genders[0])
+        : query.in("listing_gender", filters.genders);
+  } else if (filters.gender) {
+    query = query.eq("listing_gender", filters.gender);
+  }
+  if (filters.isDonationOnly != null) query = query.eq("is_donation_only", filters.isDonationOnly);
   if (filters.condition) query = query.eq("condition", filters.condition);
   if (filters.ageMin != null) query = query.lte("age_min", filters.ageMin);
   if (filters.ageMax != null) query = query.gte("age_max", filters.ageMax);
@@ -459,7 +480,7 @@ export async function fetchMyListings(ownerId: string): Promise<Listing[]> {
     .select(
       `
       id, owner_id, title, description, category, condition,
-      age_min, age_max, size_label, is_donation_only, status,
+      age_min, age_max, size_label, is_donation_only, listing_gender, status,
       listing_photos ( storage_path, sort_order )
     `
     )
@@ -481,7 +502,7 @@ export async function fetchListingById(id: string): Promise<Listing | null> {
     .select(
       `
       id, owner_id, title, description, category, condition,
-      age_min, age_max, size_label, is_donation_only, status,
+      age_min, age_max, size_label, is_donation_only, listing_gender, status,
       listing_photos ( storage_path, sort_order ),
       profiles!listings_owner_id_fkey ( display_name, city, avatar_url, latitude, longitude )
     `
@@ -502,6 +523,7 @@ export async function createListing(input: {
   ageMax: number;
   sizeLabel?: string;
   isDonationOnly: boolean;
+  gender?: ListingGender | null;
   photoUris: string[];
   ownerId: string;
   ownerDisplayName?: string;
@@ -520,13 +542,14 @@ export async function createListing(input: {
     .insert({
       owner_id: input.ownerId,
       title: input.title,
-      description: input.description,
+      description: input.description.trim(),
       category: input.category,
       condition: input.condition,
       age_min: input.ageMin,
       age_max: input.ageMax,
       size_label: normalizeSizeLabel(input.sizeLabel) ?? null,
       is_donation_only: input.isDonationOnly,
+      listing_gender: input.gender ?? null,
       wanted_description: input.wantedDescription?.trim() || null,
       status: "draft",
     })

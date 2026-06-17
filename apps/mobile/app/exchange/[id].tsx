@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -10,7 +10,7 @@ import {
   View,
 } from "react-native";
 import { ExchangeChat } from "../../src/components/ui/ExchangeChat";
-import { ServiceFeeNotice } from "../../src/components/ui/ServiceFeeNotice";
+import { ShippingLabelPanel } from "../../src/components/ui/ShippingLabelPanel";
 import {
   acceptExchange,
   cancelExchange,
@@ -33,13 +33,25 @@ import { isSupabaseConfigured } from "../../src/lib/supabase";
 import {
   FREE_EXCHANGES_PER_MONTH,
   MAX_EXCHANGE_CANCELLATIONS,
+  POINTS,
+  canDonShipperProceed,
   formatPriceEur,
-  getServiceFeeEurForExchange,
+  getCheckoutShipmentUserId,
   hasUserPaidServiceFee,
   hasUserShipped,
   isPremiumProfile,
+  isHandDelivery,
+  deliveryMethodLabel,
+  deliveryMethodIcon,
+  shipmentActionLabel,
+  shipmentDeadlineLabel,
+  trackingNumberLabel,
+  trackingNumberPlaceholder,
+  validateTrackingNumber,
   type Exchange,
+  type ExchangeShipment,
 } from "@loopi/shared";
+import { fetchMyExchangeShipment } from "../../src/services/shippingService";
 import {
   canCancelExchange,
   canConfirmReceipt,
@@ -65,6 +77,7 @@ const STATUS_LABELS: Record<string, string> = {
 
 export default function ExchangeDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
   const session = useAuthStore((s) => s.session);
   const profile = useAuthStore((s) => s.profile);
   const refreshProfile = useAuthStore((s) => s.refreshProfile);
@@ -77,6 +90,7 @@ export default function ExchangeDetailScreen() {
   const [error, setError] = useState<string | null>(null);
   const [trackingNumber, setTrackingNumber] = useState("");
   const [shipmentSubmitting, setShipmentSubmitting] = useState(false);
+  const [myShipment, setMyShipment] = useState<ExchangeShipment | null>(null);
 
   const load = useCallback(async () => {
     if (!id || !userId) return;
@@ -84,6 +98,14 @@ export default function ExchangeDetailScreen() {
     try {
       const data = await fetchExchangeById(id, userId);
       setExchange(data);
+      if (data && userId) {
+        const shipmentUserId = getCheckoutShipmentUserId(data, userId);
+        const shipment = await fetchMyExchangeShipment(data.id, shipmentUserId);
+        setMyShipment(shipment);
+        if (shipment?.trackingNumber && !trackingNumber) {
+          setTrackingNumber(shipment.trackingNumber);
+        }
+      }
       setError(data ? null : "Échange introuvable");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erreur de chargement");
@@ -106,28 +128,10 @@ export default function ExchangeDetailScreen() {
     }
   }, [exchange?.id, exchange?.status, exchange?.shipmentDeadlineAt]);
 
-  async function handlePayServiceFee() {
-    if (!exchange || !userId) return;
-
-    setActing(true);
-    setFeedback(null);
-    setError(null);
-    try {
-      if (!isStripeConfigured) {
-        throw new Error("Stripe non configuré — impossible de régler les frais.");
-      }
-      await startServiceFeeCheckout(exchange.id);
-      setFeedback("Frais réglés — le donateur peut expédier le colis.");
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Action impossible");
-    } finally {
-      setActing(false);
-    }
-  }
-
   async function handleConfirmShipmentWithPayment() {
-    if (!exchange || !userId || !trackingNumber.trim()) return;
+    if (!exchange || !userId) return;
+    const handDelivery = isHandDelivery(exchange.deliveryMethod);
+    if (!handDelivery && !trackingNumber.trim()) return;
 
     void hapticPress();
     setShipmentSubmitting(true);
@@ -138,7 +142,9 @@ export default function ExchangeDetailScreen() {
       if (!isStripeConfigured) {
         throw new Error("Stripe non configuré — impossible de régler les frais de service.");
       }
-      await savePendingShipment(exchange.id, { trackingNumber: trackingNumber.trim() });
+      await savePendingShipment(exchange.id, {
+        trackingNumber: trackingNumber.trim() || undefined,
+      });
       await startServiceFeeCheckout(exchange.id);
       await hapticSuccess();
       setFeedback("Frais réglés — envoi confirmé !");
@@ -153,7 +159,19 @@ export default function ExchangeDetailScreen() {
   }
 
   async function handleConfirmShipmentOnly() {
-    if (!exchange || !userId || !trackingNumber.trim()) return;
+    if (!exchange || !userId) return;
+    const handDelivery = isHandDelivery(exchange.deliveryMethod);
+    const tracking = trackingNumber.trim();
+    if (!handDelivery && !tracking) return;
+
+    if (!handDelivery) {
+      const validation = validateTrackingNumber(exchange.deliveryMethod, tracking);
+      if (!validation.valid) {
+        setError(validation.error ?? "Numéro de suivi invalide.");
+        await hapticError();
+        return;
+      }
+    }
 
     void hapticPress();
     setShipmentSubmitting(true);
@@ -162,10 +180,14 @@ export default function ExchangeDetailScreen() {
     setError(null);
     try {
       await submitShipment(exchange.id, userId, {
-        trackingNumber: trackingNumber.trim(),
+        trackingNumber: trackingNumber.trim() || undefined,
       });
       await hapticSuccess();
-      setFeedback("📦 Colis expédié — votre correspondant est prévenu !");
+      setFeedback(
+        handDelivery
+          ? "🤝 Remise confirmée — votre correspondant est prévenu !"
+          : "📦 Colis expédié — votre correspondant est prévenu !"
+      );
       await load();
     } catch (e) {
       await hapticError();
@@ -210,15 +232,15 @@ export default function ExchangeDetailScreen() {
   const isInitiator = userId === exchange.initiatorId;
   const isRecipient = userId === exchange.recipientId;
   const isDon = exchange.type === "don";
+  const handDelivery = isHandDelivery(exchange.deliveryMethod);
   const bundleCount = exchange.bundleItemCount ?? 1;
-  const serviceFeeEur = getServiceFeeEurForExchange(
-    bundleCount,
-    profile?.subscriptionStatus
-  );
+  const isPremium = isPremiumProfile(profile);
   const mayPayFees = canPayServiceFee(exchange, userId);
   const mayShip = canSubmitShipmentTracking(exchange, userId);
   const myFeesPaid =
     hasUserPaidServiceFee(exchange, userId) || isServiceFeeBypassedForTesting;
+  const donShipperCanProceed =
+    canDonShipperProceed(exchange) || isServiceFeeBypassedForTesting;
   const myShipped = hasUserShipped(exchange, userId);
   const otherPartyShipped = isInitiator
     ? !!exchange.recipientShippedAt
@@ -234,20 +256,13 @@ export default function ExchangeDetailScreen() {
   const showCancel = canCancelExchange(exchange, userId);
   const cancellationsLeft = remainingCancellations(profile?.cancellationCount ?? 0);
   const canUseCancellation = cancellationsLeft > 0;
-  const shipmentConfirmed =
-    exchange.status === "shipped" ||
-    exchange.status === "received" ||
-    exchange.status === "completed";
-  const showServiceFeeNotice =
-    !shipmentConfirmed &&
-    !(exchange.status === "accepted" && myConfirmed) &&
-    !(
-      exchange.status === "awaiting_shipment" &&
-      (myFeesPaid || myShipped)
-    );
   const shipmentDisabled =
-    shipmentSubmitting || acting || !trackingNumber.trim() || !myFeesPaid;
+    shipmentSubmitting ||
+    acting ||
+    (!handDelivery && !trackingNumber.trim() && !myShipment?.trackingNumber) ||
+    (isDon ? !donShipperCanProceed : !myFeesPaid);
   const showConfirmReceipt = canConfirmReceipt(exchange, userId);
+  const deliveryLabel = deliveryMethodLabel(exchange.deliveryMethod);
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
@@ -261,14 +276,25 @@ export default function ExchangeDetailScreen() {
             : `${exchange.initiatorListingTitle ?? "Jouet A"} ↔ ${exchange.recipientListingTitle ?? "Jouet B"}`}
           {bundleCount > 1 ? ` · Lot de ${bundleCount} jouets` : ""}
         </Text>
+        <Text style={styles.deliveryBadge}>
+          {deliveryMethodIcon(exchange.deliveryMethod ?? "colissimo")} {deliveryLabel}
+        </Text>
         {exchange.shipmentDeadlineAt && exchange.status === "awaiting_shipment" ? (
           <Text style={styles.deadline}>
-            Expédition avant {new Date(exchange.shipmentDeadlineAt).toLocaleString("fr-FR")}
+            {shipmentDeadlineLabel(exchange.deliveryMethod)}{" "}
+            {new Date(exchange.shipmentDeadlineAt).toLocaleString("fr-FR")}
+          </Text>
+        ) : null}
+        {handDelivery && exchange.status === "awaiting_shipment" && mayShip && !myShipped ? (
+          <Text style={styles.handHint}>
+            Convenez du lieu et de l&apos;horaire via le chat, puis confirmez la remise.
           </Text>
         ) : null}
         {!isDon && exchange.status === "awaiting_shipment" && myShipped && !otherPartyShipped ? (
           <Text style={styles.waitFee}>
-            ✓ Votre colis est expédié — en attente de l&apos;envoi de votre correspondant.
+            {handDelivery
+              ? "✓ Vous avez confirmé la remise — en attente de votre correspondant."
+              : "✓ Votre colis est expédié — en attente de l'envoi de votre correspondant."}
           </Text>
         ) : null}
         {!isDon && exchange.status === "awaiting_shipment" && myShipped && myTrackingNumber ? (
@@ -283,6 +309,10 @@ export default function ExchangeDetailScreen() {
 
       {exchange.status === "requested" && isRecipient ? (
         <>
+          <Text style={styles.recipientDelivery}>
+            Mode proposé : {deliveryMethodIcon(exchange.deliveryMethod ?? "colissimo")}{" "}
+            {deliveryLabel}
+          </Text>
           <Pressable
             style={styles.btn}
             disabled={acting}
@@ -306,15 +336,6 @@ export default function ExchangeDetailScreen() {
 
       {exchange.status === "accepted" && !isDon ? (
         <>
-          {showServiceFeeNotice ? (
-            <ServiceFeeNotice
-              feeEur={serviceFeeEur}
-              bundleItemCount={bundleCount}
-              subscriptionStatus={profile?.subscriptionStatus}
-              donReceiverPays={isDon}
-              compact
-            />
-          ) : null}
           <Pressable
             style={[styles.btn, styles.btnMint]}
             disabled={acting || myConfirmed}
@@ -334,20 +355,15 @@ export default function ExchangeDetailScreen() {
 
       {exchange.status === "awaiting_shipment" && mayPayFees && !myFeesPaid ? (
         <>
-          <ServiceFeeNotice
-            feeEur={serviceFeeEur}
-            bundleItemCount={bundleCount}
-            subscriptionStatus={profile?.subscriptionStatus}
-            donReceiverPays={isDon}
-          />
           <Pressable
             style={[styles.btn, styles.btnEco]}
             disabled={acting}
-            onPress={() => void handlePayServiceFee()}
+            onPress={() =>
+              router.push({ pathname: "/exchange/payment", params: { id: exchange.id } })
+            }
           >
             <Text style={styles.btnTextDark}>
-              {isDon ? "Frais de port + service" : "Mes frais de service"}{" "}
-              {formatPriceEur(serviceFeeEur)} · Régler
+              {isPremium ? "Aller au paiement →" : `Régler les frais →`}
             </Text>
           </Pressable>
         </>
@@ -360,20 +376,34 @@ export default function ExchangeDetailScreen() {
               Mode test — expédition sans paiement Stripe (Stripe non configuré).
             </Text>
           ) : null}
-          {!myFeesPaid && !isServiceFeeBypassedForTesting ? (
+          {!donShipperCanProceed && !isServiceFeeBypassedForTesting ? (
             <Text style={styles.waitFee}>
               En attente du paiement des frais par le receveur du don.
             </Text>
           ) : null}
-          <Text style={styles.label}>Numéro de suivi Colissimo</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Ex. 6A12345678901"
-            placeholderTextColor={colors.slate}
-            value={trackingNumber}
-            onChangeText={setTrackingNumber}
-            editable={myFeesPaid || isServiceFeeBypassedForTesting}
-          />
+          {!handDelivery ? (
+            <>
+              <ShippingLabelPanel
+                exchangeId={exchange.id}
+                deliveryMethod={exchange.deliveryMethod}
+                existingShipment={myShipment}
+                disabled={!donShipperCanProceed && !isServiceFeeBypassedForTesting}
+                onLabelCreated={(num) => {
+                  setTrackingNumber(num);
+                  void load();
+                }}
+              />
+              <Text style={styles.label}>{trackingNumberLabel(exchange.deliveryMethod)}</Text>
+              <TextInput
+                style={styles.input}
+                placeholder={trackingNumberPlaceholder(exchange.deliveryMethod)}
+                placeholderTextColor={colors.slate}
+                value={trackingNumber}
+                onChangeText={setTrackingNumber}
+                editable={donShipperCanProceed || isServiceFeeBypassedForTesting}
+              />
+            </>
+          ) : null}
           <Pressable
             style={({ pressed }) => [
               styles.btn,
@@ -391,7 +421,9 @@ export default function ExchangeDetailScreen() {
                 <Text style={styles.btnTextDark}>Envoi en cours…</Text>
               </View>
             ) : (
-              <Text style={styles.btnTextDark}>Confirmer l&apos;expédition du don</Text>
+              <Text style={styles.btnTextDark}>
+                {handDelivery ? "Confirmer la remise du don" : "Confirmer l'expédition du don"}
+              </Text>
             )}
           </Pressable>
         </>
@@ -404,14 +436,30 @@ export default function ExchangeDetailScreen() {
               Mode test — expédition sans paiement Stripe (Stripe non configuré).
             </Text>
           ) : null}
-          <Text style={styles.label}>Numéro de suivi Colissimo (votre envoi)</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Ex. 6A12345678901"
-            placeholderTextColor={colors.slate}
-            value={trackingNumber}
-            onChangeText={setTrackingNumber}
-          />
+          {!handDelivery ? (
+            <>
+              <ShippingLabelPanel
+                exchangeId={exchange.id}
+                deliveryMethod={exchange.deliveryMethod}
+                existingShipment={myShipment}
+                disabled={!myFeesPaid && !isServiceFeeBypassedForTesting}
+                onLabelCreated={(num) => {
+                  setTrackingNumber(num);
+                  void load();
+                }}
+              />
+              <Text style={styles.label}>
+                {trackingNumberLabel(exchange.deliveryMethod)} (votre envoi)
+              </Text>
+              <TextInput
+                style={styles.input}
+                placeholder={trackingNumberPlaceholder(exchange.deliveryMethod)}
+                placeholderTextColor={colors.slate}
+                value={trackingNumber}
+                onChangeText={setTrackingNumber}
+              />
+            </>
+          ) : null}
           <Pressable
             style={({ pressed }) => [
               styles.btn,
@@ -429,7 +477,7 @@ export default function ExchangeDetailScreen() {
                 <Text style={styles.btnTextDark}>Envoi en cours…</Text>
               </View>
             ) : (
-              <Text style={styles.btnTextDark}>Confirmer mon envoi</Text>
+              <Text style={styles.btnTextDark}>{shipmentActionLabel(exchange.deliveryMethod)}</Text>
             )}
           </Pressable>
         </>
@@ -443,7 +491,7 @@ export default function ExchangeDetailScreen() {
             void (async () => {
               await runAction(
                 () => confirmReceipt(exchange.id, userId),
-                "Réception confirmée — +600 pts !"
+                `Réception confirmée — +${POINTS.EXCHANGE_RECEIVED} pts !`
               );
               await refreshProfile();
               const updated = useAuthStore.getState().profile;
@@ -456,7 +504,7 @@ export default function ExchangeDetailScreen() {
             })()
           }
         >
-          <Text style={styles.btnText}>Confirmer la réception (+600 pts)</Text>
+          <Text style={styles.btnText}>Confirmer la réception (+{POINTS.EXCHANGE_RECEIVED} pts)</Text>
         </Pressable>
       ) : null}
 
@@ -503,6 +551,28 @@ const styles = StyleSheet.create({
   statusLabel: { color: colors.slate, fontSize: 13 },
   statusValue: { fontSize: 20, fontWeight: "800", color: colors.coral },
   meta: { ...text.body, fontSize: 13, marginTop: 6 },
+  deliveryBadge: {
+    ...text.caption,
+    fontSize: 13,
+    fontWeight: "700",
+    color: colors.deep,
+    marginTop: 8,
+  },
+  handHint: {
+    color: colors.slate,
+    fontSize: 12,
+    marginTop: 6,
+    fontStyle: "italic",
+    lineHeight: 17,
+  },
+  recipientDelivery: {
+    ...text.body,
+    fontSize: 14,
+    fontWeight: "600",
+    color: colors.deep,
+    marginBottom: spacing.sm,
+    textAlign: "center",
+  },
   deadline: { color: colors.error, fontSize: 12, marginTop: 6, fontWeight: "600" },
   waitFee: {
     color: colors.slate,

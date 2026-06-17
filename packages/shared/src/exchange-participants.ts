@@ -93,6 +93,29 @@ export function canSubmitShipmentForUser(exchange: ExchangeParty, userId: string
   return userId === exchange.initiatorId || userId === exchange.recipientId;
 }
 
+/** Receveur du don a réglé ses frais (service + port). */
+export function hasDonReceiverPaidFees(exchange: ExchangeParty): boolean {
+  if (exchange.type !== "don") return false;
+  return hasUserPaidServiceFee(exchange, exchange.initiatorId);
+}
+
+/** Donateur peut expédier une fois le receveur payé. */
+export function canDonShipperProceed(exchange: ExchangeParty): boolean {
+  if (exchange.type !== "don") return false;
+  return hasDonReceiverPaidFees(exchange);
+}
+
+/** Ligne exchange_shipments utilisée pour le checkout Stripe. */
+export function getCheckoutShipmentUserId(
+  exchange: Pick<Exchange, "type" | "initiatorId" | "recipientId">,
+  payerUserId: string
+): string {
+  if (exchange.type === "don") {
+    return exchange.initiatorId;
+  }
+  return payerUserId;
+}
+
 export function canConfirmReceiptForUser(exchange: ExchangeParty, userId: string): boolean {
   if (hasUserConfirmedReceipt(exchange, userId)) return false;
   if (exchange.type === "don") {

@@ -70,9 +70,27 @@ L’app gère déjà :
 
 ### Google
 
-1. [Google Cloud Console](https://console.cloud.google.com/) → OAuth 2.0 Client ID (Web)
-2. **Authorized redirect URI** : `https://VOTRE_PROJECT_ID.supabase.co/auth/v1/callback`
-3. Supabase → **Authentication → Providers → Google** : activer, coller Client ID + Secret
+1. [Google Cloud Console](https://console.cloud.google.com/) → **APIs & Services → Credentials**
+2. Créer un **OAuth 2.0 Client ID** de type **Web application**
+3. **Authorized redirect URI** : `https://VOTRE_PROJECT_ID.supabase.co/auth/v1/callback`
+4. Supabase → **Authentication → Providers → Google** : activer, coller Client ID + Secret, **Save**
+
+Vérification rapide depuis la racine du repo :
+
+```bash
+node scripts/verify-google-oauth.mjs
+```
+
+Si le script affiche `Unsupported provider: provider is not enabled`, Google n'est pas activé ou les credentials ne sont pas enregistrés dans Supabase.
+
+#### Dépannage « fournisseur non pris en charge »
+
+| Symptôme | Cause | Action |
+|----------|-------|--------|
+| Erreur immédiate au clic Google | Provider Google désactivé ou sans Client ID/Secret | Supabase → Providers → Google → Enable + credentials → **Save** |
+| Même erreur après activation | Mauvais projet Supabase dans `.env` | Vérifier `EXPO_PUBLIC_SUPABASE_URL` = le projet où Google est configuré |
+| « Redirect URL non autorisée » | Redirect mobile absent | URL Configuration : `loopi://**`, `loopi://auth/callback`, `exp://**` |
+| « Connexion annulée » | Navigateur fermé avant la fin | Relancer et terminer le flux Google |
 
 ### Apple
 
@@ -84,12 +102,18 @@ L’app gère déjà :
 
 Dans **Authentication → URL Configuration** :
 
-- **Site URL** : `toyswap://`
-- **Redirect URLs** :
-  - `toyswap://**`
-  - `exp://**` *(Expo Go en dev)*
+- **Site URL** : `loopi://`
+- **Redirect URLs** (ajouter les deux) :
+  - `loopi://**`
+  - `loopi://auth/callback`
+  - `exp://**` *(Expo Go en dev — flux limité ; préférer un build EAS pour tester Google)*
 
-Le scheme `toyswap` est déjà défini dans `apps/mobile/app.json`.
+Le scheme `loopi` est défini dans [`apps/mobile/app.config.ts`](apps/mobile/app.config.ts).
+
+L’app mobile gère déjà :
+- Bouton **Continuer avec Google** sur connexion et inscription
+- Deep link OAuth via `expo-web-browser` + `expo-auth-session`
+- Onboarding adresse + consentement RGPD pour les nouveaux comptes OAuth
 
 ## 5. Storage (photos)
 
@@ -106,8 +130,12 @@ Créé par la migration `002_auth_profile_rls.sql` :
 |------|---------|
 | App sans `.env` | Bandeau « Mode démo » sur l’Accueil |
 | App avec `.env` | Bandeau disparaît |
-| Inscription | Ligne dans `auth.users` + `profiles` |
-| Connexion | Accès écran Profil |
+| Inscription email | Ligne dans `auth.users` + `profiles` |
+| Connexion email | Accès écran Profil |
+| Connexion Google (compte existant) | Redirection vers Recherche |
+| Connexion Google (nouveau compte) | Étape adresse (+ RGPD si connexion depuis login) |
+| Inscription Google | Compte créé après consentement RGPD, puis onboarding adresse |
+| Annulation navigateur Google | Message « Connexion annulée » |
 | SQL `select count(*) from listings` | `0` (normal au départ) |
 
 ## 7. Sécurité

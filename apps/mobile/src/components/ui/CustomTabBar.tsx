@@ -9,15 +9,13 @@ import { ANDROID_TEXT_SAFE, text } from "../../theme/typography";
 import { useAuthStore } from "../../stores/authStore";
 
 const TAB_CONFIG: Record<string, { emoji: string; label: string }> = {
-  index: { emoji: "🏠", label: "Accueil" },
-  match: { emoji: "❤️", label: "Match" },
   search: { emoji: "🔍", label: "Recherche" },
+  match: { emoji: "❤️", label: "Match" },
   exchanges: { emoji: "💬", label: "Messages" },
-  top: { emoji: "🏆", label: "Top" },
   profile: { emoji: "👤", label: "Profil" },
 };
 
-const LEFT_TAB_COUNT = 3;
+const LEFT_TAB_COUNT = 2;
 
 const labelShadow = {
   textShadowColor: "rgba(255, 255, 255, 0.9)",
@@ -28,7 +26,7 @@ const labelShadow = {
 export function CustomTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const profileAvatarUrl = useAuthStore((s) => s.profile?.avatarUrl);
-  const visibleRoutes = state.routes;
+  const visibleRoutes = state.routes.filter((route) => route.name in TAB_CONFIG);
   const leftTabs = visibleRoutes.slice(0, LEFT_TAB_COUNT);
   const rightTabs = visibleRoutes.slice(LEFT_TAB_COUNT);
 

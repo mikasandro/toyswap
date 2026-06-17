@@ -1,23 +1,16 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Link, useRouter, useFocusEffect } from "expo-router";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BadgeGrid } from "../../src/components/ui/BadgeGrid";
 import { ExchangeQuotaCard } from "../../src/components/ui/ExchangeQuotaCard";
 import { LogoutConfirmModal } from "../../src/components/ui/LogoutConfirmModal";
 import { ProfileAvatar } from "../../src/components/ui/ProfileAvatar";
-import { SubscriptionPromoCard } from "../../src/components/ui/SubscriptionPromoCard";
+import { TopLoopizCard } from "../../src/components/ui/TopLoopizCard";
+import { useDefaultAddress } from "../../src/hooks/useDefaultAddress";
 import { useProfileAvatarPicker } from "../../src/hooks/useProfileAvatarPicker";
-import {
-  fetchUserBadges,
-  getBadgesForPoints,
-  getTopBadgeEmoji,
-  syncMyBadges,
-} from "../../src/services/badgeService";
+import { getBadgesForPoints, getTopBadgeEmoji } from "../../src/services/badgeService";
 import { isSupabaseConfigured } from "../../src/lib/supabase";
-import { syncProfileQuota } from "../../src/services/profileService";
 import { useAuthStore } from "../../src/stores/authStore";
-import type { LoopiBadge } from "@loopi/shared";
 import {
   isAccountSuspended,
   isPremiumProfile,
@@ -42,45 +35,12 @@ export default function ProfileScreen() {
     ? (profile?.displayName ?? "Parent Loopi")
     : "Mon profil";
 
-  const [badges, setBadges] = useState<LoopiBadge[]>(() => getBadgesForPoints(pointsTotal));
-  const [badgesLoading, setBadgesLoading] = useState(false);
-  const [badgesError, setBadgesError] = useState<string | null>(null);
-
-  const topBadgeEmoji = getTopBadgeEmoji(badges);
-
-  const refreshBadges = useCallback(async () => {
-    if (!userId) {
-      setBadges([]);
-      setBadgesError(null);
-      return;
-    }
-
-    setBadgesLoading(true);
-    try {
-      setBadgesError(null);
-      await syncProfileQuota();
-      await refreshProfile().catch(() => {});
-      await syncMyBadges();
-      const latestPoints = useAuthStore.getState().profile?.pointsTotal ?? pointsTotal;
-      const nextBadges = await fetchUserBadges(userId, latestPoints);
-      setBadges(nextBadges);
-    } catch (error) {
-      setBadges(getBadgesForPoints(useAuthStore.getState().profile?.pointsTotal ?? pointsTotal));
-      setBadgesError(error instanceof Error ? error.message : "Impossible de charger les badges.");
-    } finally {
-      setBadgesLoading(false);
-    }
-  }, [pointsTotal, refreshProfile, userId]);
-
-  useEffect(() => {
-    void refreshBadges();
-  }, [refreshBadges]);
+  const topBadgeEmoji = getTopBadgeEmoji(getBadgesForPoints(pointsTotal));
 
   useFocusEffect(
     useCallback(() => {
       void refreshProfile();
-      void refreshBadges();
-    }, [refreshProfile, refreshBadges])
+    }, [refreshProfile])
   );
 
   const isStaff = isStaffProfile(profile);
@@ -100,6 +60,13 @@ export default function ProfileScreen() {
   } = useProfileAvatarPicker({
     initialAvatarUrl: profile?.avatarUrl,
   });
+
+  const { defaultAddress } = useDefaultAddress();
+  const locationLabel = defaultAddress
+    ? `${defaultAddress.postalCode} ${defaultAddress.city}`
+    : profile?.city
+      ? `${profile.postalCode ? `${profile.postalCode} ` : ""}${profile.city}`
+      : null;
 
   const confirmLogout = () => {
     setLogoutModalVisible(true);
@@ -186,15 +153,6 @@ export default function ProfileScreen() {
             </View>
           ) : null}
 
-          {!profile?.geolocationEnabled ? (
-            <Pressable style={styles.locationBanner} onPress={() => router.push("/profile/edit")}>
-              <Text style={styles.locationBannerTitle}>📍 Choisissez votre ville</Text>
-              <Text style={styles.locationBannerBody}>
-                Sélectionnez-la dans la liste pour voir les distances sur les annonces.
-              </Text>
-            </Pressable>
-          ) : null}
-
           <View style={styles.card}>
             <Pressable
               style={styles.profileAvatarWrap}
@@ -222,7 +180,7 @@ export default function ProfileScreen() {
                 <Text style={styles.adminBadgeText}>🛡️ Équipe Loopi · Admin</Text>
               </View>
             ) : null}
-            {profile?.city ? <Text style={text.body}>{profile.city} 📍</Text> : null}
+            {locationLabel ? <Text style={text.body}>{locationLabel}</Text> : null}
             <View style={styles.pointsBadge}>
               <Text style={styles.pointsText}>
                 {topBadgeEmoji ? `${topBadgeEmoji} ` : "⭐ "}
@@ -231,27 +189,14 @@ export default function ProfileScreen() {
             </View>
           </View>
 
+          <TopLoopizCard />
+
           <ExchangeQuotaCard
             isPremium={isSubscribed}
             exchangesUsed={exchangesUsed}
             failedStreak={failedStreak}
             isSuspended={isSuspended}
           />
-
-          {badgesLoading ? (
-            <ActivityIndicator color={colors.coral} style={styles.badgesLoader} />
-          ) : badgesError ? (
-            <View style={styles.badgesError}>
-              <Text style={text.body}>{badgesError}</Text>
-              <Pressable onPress={() => void refreshBadges()}>
-                <Text style={styles.retry}>Réessayer</Text>
-              </Pressable>
-            </View>
-          ) : (
-            <BadgeGrid badges={badges} pointsTotal={pointsTotal} />
-          )}
-
-          <SubscriptionPromoCard />
 
           <Pressable style={styles.menuItem} onPress={() => router.push("/subscription")}>
             <Text style={text.label}>💎 Nos abonnements</Text>
@@ -268,6 +213,10 @@ export default function ProfileScreen() {
               <Text style={text.label}>🛡️ Signalements (admin)</Text>
             </Pressable>
           ) : null}
+
+          <Pressable style={styles.menuItem} onPress={() => router.push("/profile/addresses")}>
+            <Text style={text.label}>🏠 Mes adresses</Text>
+          </Pressable>
 
           <Link href="/profile/edit" asChild>
             <Pressable style={styles.menuItem}>
@@ -350,25 +299,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.slate,
   },
-  locationBanner: {
-    backgroundColor: colors.skyMuted,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-    borderWidth: 1,
-    borderColor: "rgba(59, 157, 255, 0.35)",
-  },
-  locationBannerTitle: {
-    fontFamily: text.label.fontFamily,
-    fontWeight: "700",
-    color: colors.deep,
-    marginBottom: 4,
-  },
-  locationBannerBody: {
-    fontFamily: text.caption.fontFamily,
-    fontSize: 13,
-    color: colors.slate,
-  },
   card: {
     backgroundColor: colors.white,
     borderRadius: radius.xl,
@@ -445,26 +375,6 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   pointsText: { fontFamily: text.label.fontFamily, color: colors.mint, fontSize: 16 },
-  badgesLoader: { marginBottom: spacing.md },
-  badgesWarn: {
-    textAlign: "center",
-    color: colors.slate,
-    marginBottom: spacing.sm,
-    paddingHorizontal: spacing.md,
-  },
-  badgesError: {
-    backgroundColor: colors.white,
-    borderRadius: radius.xl,
-    padding: spacing.lg,
-    marginBottom: spacing.md,
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  retry: {
-    fontFamily: text.label.fontFamily,
-    color: colors.coral,
-    fontWeight: "700",
-  },
   planBadge: {
     marginTop: spacing.sm,
     backgroundColor: colors.blushMuted,

@@ -10,7 +10,7 @@ interface ScreenHeaderProps {
 }
 
 export function ScreenHeader({
-  subtitle = "Trouvez le jouet parfait près de chez vous",
+  subtitle = "Chaque objet mérite une nouvelle histoire",
   unreadCount = 0,
   onNotificationPress,
 }: ScreenHeaderProps) {
@@ -60,8 +60,7 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   subtitle: {
-    fontFamily: text.body.fontFamily,
-    fontSize: 14,
+    ...text.h3,
     color: onGradient.body,
     textAlign: "center",
     paddingHorizontal: spacing.sm,

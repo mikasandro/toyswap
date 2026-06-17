@@ -58,3 +58,11 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
       },
     })
   : null;
+
+/** Config REST (auth via supabase-js, données adresses via fetch direct). */
+export function getSupabaseRestConfig(): { url: string; anonKey: string } {
+  if (!isSupabaseConfigured) {
+    throw new Error("Supabase non configuré.");
+  }
+  return { url: supabaseUrl.replace(/\/$/, ""), anonKey: supabaseAnonKey };
+}

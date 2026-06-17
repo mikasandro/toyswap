@@ -1,6 +1,7 @@
 import type { Profile } from "@loopi/shared";
 import * as FileSystem from "expo-file-system/legacy";
 import { supabase } from "../lib/supabase";
+import { getErrorMessage } from "../utils/errors";
 
 export interface UpdateProfileInput {
   displayName?: string;
@@ -65,6 +66,7 @@ export function mapProfileRow(data: {
   latitude?: number | null;
   longitude?: number | null;
   geolocation_enabled?: boolean | null;
+  bio?: string | null;
   points_total: number;
   subscription_status: Profile["subscriptionStatus"];
   premium_grace_until?: string | null;
@@ -89,6 +91,7 @@ export function mapProfileRow(data: {
     latitude: data.latitude ?? undefined,
     longitude: data.longitude ?? undefined,
     geolocationEnabled: data.geolocation_enabled ?? undefined,
+    bio: data.bio ?? undefined,
     pointsTotal: data.points_total,
     subscriptionStatus: data.subscription_status,
     premiumGraceUntil: data.premium_grace_until ?? undefined,
@@ -105,15 +108,26 @@ export function mapProfileRow(data: {
   };
 }
 
-export const PROFILE_SELECT =
-  "id, role, display_name, avatar_url, city, postal_code, latitude, longitude, geolocation_enabled, points_total, subscription_status, premium_grace_until, referral_premium_until, leaderboard_premium_until, referral_intro_eligible, retention_offer_used, subscription_started_at, exchanges_this_month, has_active_exchange, failed_shipments_streak, suspended_until, cancellation_count";
+export const PROFILE_CORE_SELECT =
+  "id, role, display_name, avatar_url, city, postal_code, latitude, longitude, geolocation_enabled, bio, points_total, subscription_status, exchanges_this_month, has_active_exchange";
 
-export async function fetchPublicProfile(userId: string): Promise<Profile | null> {
+export const PROFILE_SELECT =
+  `${PROFILE_CORE_SELECT}, premium_grace_until, referral_premium_until, leaderboard_premium_until, referral_intro_eligible, retention_offer_used, subscription_started_at, failed_shipments_streak, suspended_until, cancellation_count`;
+
+function isMissingColumnError(error: unknown): boolean {
+  const lower = getErrorMessage(error, "").toLowerCase();
+  return lower.includes("column") && lower.includes("does not exist");
+}
+
+async function fetchProfileRow(
+  userId: string,
+  select: string
+): Promise<Profile | null> {
   if (!supabase) return null;
 
   const { data, error } = await supabase
     .from("profiles")
-    .select(PROFILE_SELECT)
+    .select(select)
     .eq("id", userId)
     .maybeSingle();
 
@@ -121,6 +135,21 @@ export async function fetchPublicProfile(userId: string): Promise<Profile | null
   if (!data) return null;
 
   return mapProfileRow(data);
+}
+
+export async function fetchProfileWithFallback(userId: string): Promise<Profile | null> {
+  try {
+    return await fetchProfileRow(userId, PROFILE_SELECT);
+  } catch (error) {
+    if (isMissingColumnError(error)) {
+      return fetchProfileRow(userId, PROFILE_CORE_SELECT);
+    }
+    throw error;
+  }
+}
+
+export async function fetchPublicProfile(userId: string): Promise<Profile | null> {
+  return fetchProfileWithFallback(userId);
 }
 
 export async function syncProfileQuota(): Promise<void> {
@@ -149,7 +178,7 @@ export async function updateProfile(userId: string, input: UpdateProfileInput): 
     .from("profiles")
     .update(payload)
     .eq("id", userId)
-    .select(PROFILE_SELECT)
+    .select(PROFILE_CORE_SELECT)
     .single();
 
   if (error || !data) throw error;

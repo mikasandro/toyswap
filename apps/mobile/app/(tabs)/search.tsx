@@ -2,45 +2,45 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CategoryCarousel } from "../../src/components/ui/CategoryCarousel";
-import { ListingAlertsPanel } from "../../src/components/ui/ListingAlertsPanel";
+import {
+  HomeCategoryPicker,
+  type ExchangeFilter,
+  type ExpandedGroupKey,
+} from "../../src/components/ui/HomeCategoryPicker";
+import { HomePromoCarousel } from "../../src/components/ui/HomePromoCarousel";
 import { NearbyToyCard } from "../../src/components/ui/NearbyToyCard";
+import { ScreenHeader } from "../../src/components/ui/ScreenHeader";
 import { SearchBar, type SearchBarHandle } from "../../src/components/ui/SearchBar";
-import { SmartSearchPanel } from "../../src/components/ui/SmartSearchPanel";
-import { colors, onGradient, pastel, radius, shadows, spacing } from "../../src/theme/colors";
+import { SectionHeader } from "../../src/components/ui/SectionHeader";
+import { HOME_BLOCK_GAP, HOME_GUTTER } from "../../src/constants/homeLayout";
+import { colors, pastel, radius, shadows, spacing } from "../../src/theme/colors";
 import { text } from "../../src/theme/typography";
 import { isSupabaseConfigured } from "../../src/lib/supabase";
 import { useViewerLocation } from "../../src/hooks/useViewerLocation";
 import { fetchListings } from "../../src/services/listingService";
-import { fetchSemanticSearchListings } from "../../src/services/semanticSearchService";
 import { useAuthStore } from "../../src/stores/authStore";
-import {
+import { useNotificationStore } from "../../src/stores/notificationStore";import {
   normalizeSearchQuery,
   parseRouteFocusParam,
   parseRouteQueryParam,
 } from "../../src/utils/listingSearch";
 import { analyzeSearchIntent, pickBestSearchTerm, scoreListingRelevance } from "../../src/utils/smartSearch";
-import type { Listing, ToyCategory } from "@loopi/shared";
-
-const SORT_OPTIONS = [
-  { key: "relevance", label: "Pertinence", requiresQuery: true },
-  { key: "nearby", label: "Proximité", requiresQuery: false },
-  { key: "recent", label: "Récents", requiresQuery: false },
-  { key: "points", label: "Points", requiresQuery: false },
-] as const;
+import type { Listing, ListingGender, ToyCategory } from "@loopi/shared";
+import { isModeCategory } from "@loopi/shared";
 
 export default function SearchScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ q?: string | string[]; focus?: string | string[] }>();
   const profile = useAuthStore((s) => s.profile);
+  const unreadCount = useNotificationStore((s) => s.unreadCount);
   const viewerLocation = useViewerLocation(profile);
   const routeQuery = parseRouteQueryParam(params.q);
   const shouldFocusSearch = parseRouteFocusParam(params.focus);
@@ -49,10 +49,13 @@ export default function SearchScreen() {
   const [query, setQuery] = useState(routeQuery);
   const appliedRouteQueryRef = useRef(routeQuery);
   const [category, setCategory] = useState<ToyCategory | undefined>();
-  const [sort, setSort] = useState<(typeof SORT_OPTIONS)[number]["key"]>("nearby");
+  const [genderFilters, setGenderFilters] = useState<ListingGender[]>([]);
+  const [expandedGroup, setExpandedGroup] = useState<ExpandedGroupKey | null>(null);
+  const [exchangeFilter, setExchangeFilter] = useState<ExchangeFilter>("all");
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     const next = parseRouteQueryParam(params.q);
@@ -95,12 +98,22 @@ export default function SearchScreen() {
   }, []);
 
   useEffect(() => {
-    if (normalizeSearchQuery(query)) {
-      setSort("relevance");
-    } else {
-      setSort((current) => (current === "relevance" ? "nearby" : current));
+    if (category && !isModeCategory(category)) {
+      setGenderFilters([]);
     }
-  }, [query]);
+  }, [category]);
+
+  const listingSearchOptions = useCallback(() => {
+    const isDonationOnly =
+      exchangeFilter === "don" ? true : exchangeFilter === "swap" ? false : undefined;
+    const isModeContext =
+      expandedGroup === "mode" || (category !== undefined && isModeCategory(category));
+    return {
+      category,
+      genders: isModeContext && genderFilters.length > 0 ? genderFilters : undefined,
+      isDonationOnly,
+    };
+  }, [category, genderFilters, exchangeFilter, expandedGroup]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -110,32 +123,10 @@ export default function SearchScreen() {
       const intent = analyzeSearchIntent(query);
       const primaryTerm = pickBestSearchTerm(query);
 
-      if (normalizedQuery && isSupabaseConfigured) {
-        try {
-          let semanticResults = await fetchSemanticSearchListings(normalizedQuery, {
-            category,
-            viewerLocation,
-          });
-
-          if (semanticResults.length > 0) {
-            if (sort === "nearby") {
-              semanticResults = [...semanticResults].sort(
-                (a, b) => (a.distanceKm ?? 99) - (b.distanceKm ?? 99)
-              );
-            } else if (sort === "points") {
-              semanticResults = [...semanticResults].sort((a, b) => b.ageMax - a.ageMax);
-            }
-
-            setListings(semanticResults);
-            return;
-          }
-        } catch (semanticError) {
-          console.warn("[search] semantic fallback", semanticError);
-        }
-      }
+      const searchFilters = listingSearchOptions();
 
       let data = await fetchListings(
-        { query: primaryTerm || undefined, category },
+        { query: primaryTerm || undefined, ...searchFilters },
         viewerLocation
       );
 
@@ -150,7 +141,7 @@ export default function SearchScreen() {
           .map(({ listing }) => listing);
 
         if (data.length < 4) {
-          const relaxed = await fetchListings({ category }, viewerLocation);
+          const relaxed = await fetchListings(searchFilters, viewerLocation);
           const seen = new Set(data.map((l) => l.id));
           for (const listing of relaxed) {
             if (seen.has(listing.id)) continue;
@@ -166,17 +157,8 @@ export default function SearchScreen() {
         }
       }
 
-      if (sort === "nearby" && !normalizedQuery) {
+      if (!normalizedQuery) {
         data = [...data].sort((a, b) => (a.distanceKm ?? 99) - (b.distanceKm ?? 99));
-      } else if (sort === "nearby" && normalizedQuery) {
-        data = [...data].sort((a, b) => {
-          const scoreDiff =
-            scoreListingRelevance(b, query, intent) - scoreListingRelevance(a, query, intent);
-          if (scoreDiff !== 0) return scoreDiff;
-          return (a.distanceKm ?? 99) - (b.distanceKm ?? 99);
-        });
-      } else if (sort === "points") {
-        data = [...data].sort((a, b) => b.ageMax - a.ageMax);
       }
       setListings(data);
     } catch (e) {
@@ -185,7 +167,12 @@ export default function SearchScreen() {
     } finally {
       setLoading(false);
     }
-  }, [query, category, sort, viewerLocation]);
+  }, [query, category, genderFilters, exchangeFilter, viewerLocation, listingSearchOptions]);
+
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    void load().finally(() => setRefreshing(false));
+  }, [load]);
 
   useEffect(() => {
     const timer = setTimeout(load, 280);
@@ -199,108 +186,97 @@ export default function SearchScreen() {
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>Recherche</Text>
-          <Text style={styles.headerSub}>Trouvez le jouet idéal près de chez vous</Text>
-        </View>
-
-        <SearchBar
-          ref={searchBarRef}
-          value={query}
-          onChangeText={handleQueryChange}
-          autoFocus={shouldFocusSearch}
-          onSubmit={() => void load()}
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.coral} />
+        }
+      >
+        <ScreenHeader
+          unreadCount={unreadCount}
+          onNotificationPress={() => router.push("/notifications")}
         />
 
-        <SmartSearchPanel
-          query={query}
-          onSuggestionPress={(suggestion) => {
-            setQuery(suggestion);
-            appliedRouteQueryRef.current = "";
-          }}
-          onCategoryPress={(cat) => setCategory(cat)}
-        />
-
-        <ListingAlertsPanel
-          userId={profile?.id}
-          suggestedQuery={normalizeSearchQuery(query) || undefined}
-        />
-
-        {!isSupabaseConfigured ? (
-          <View style={styles.setupBanner}>
-            <Text style={styles.setupText}>
-              Backend non connecté · Ajoutez vos clés Supabase dans apps/mobile/.env
-            </Text>
-          </View>
-        ) : loadError ? (
-          <View style={[styles.setupBanner, styles.errorBanner]}>
-            <Text style={styles.setupText}>{loadError}</Text>
-          </View>
-        ) : null}
-
-        <View style={styles.sortRow}>
-          {SORT_OPTIONS.filter(
-            (option) => !option.requiresQuery || normalizeSearchQuery(query).length > 0
-          ).map((option) => {
-            const active = sort === option.key;
-            return (
-              <Pressable
-                key={option.key}
-                style={[styles.sortChip, active && styles.sortChipActive]}
-                onPress={() => setSort(option.key)}
-              >
-                <Text style={[styles.sortText, active && styles.sortTextActive]}>
-                  {option.label}
-                </Text>
-              </Pressable>
-            );
-          })}
+        <View style={styles.searchWrap}>
+          <SearchBar
+            ref={searchBarRef}
+            value={query}
+            onChangeText={handleQueryChange}
+            placeholder="Rechercher un jouet, une tenue…"
+            variant="large"
+            inset
+            autoFocus={shouldFocusSearch}
+            onSubmit={() => void load()}
+          />
         </View>
 
-        <CategoryCarousel selected={category} onSelect={setCategory} title="Filtrer par catégorie" />
+        <View style={styles.homeStack}>
+          <HomePromoCarousel
+            userId={profile?.id}
+            suggestedQuery={normalizeSearchQuery(query) || undefined}
+          />
 
-        <View style={styles.resultsHeader}>
-          <Text style={styles.resultsTitle}>Résultats</Text>
-          <Text style={styles.count}>
-            {loading ? "…" : `${listings.length} jouet${listings.length > 1 ? "s" : ""}`}
-          </Text>
+          {!isSupabaseConfigured ? (
+            <View style={styles.setupBanner}>
+              <Text style={styles.setupText}>
+                Backend non connecté · Ajoutez vos clés Supabase dans apps/mobile/.env
+              </Text>
+            </View>
+          ) : loadError ? (
+            <View style={[styles.setupBanner, styles.errorBanner]}>
+              <Text style={styles.setupText}>{loadError}</Text>
+            </View>
+          ) : null}
+
+          <HomeCategoryPicker
+            selected={category}
+            onSelect={setCategory}
+            exchangeFilter={exchangeFilter}
+            onExchangeFilterChange={setExchangeFilter}
+            genderFilters={genderFilters}
+            onGenderFiltersChange={setGenderFilters}
+            onExpandedGroupChange={setExpandedGroup}
+          />
+
+          <SectionHeader
+            gutter={0}
+            title={normalizeSearchQuery(query) ? "Résultats" : "Jouets près de chez vous"}
+            subtitle={`${loading ? "…" : listings.length} annonce${listings.length > 1 ? "s" : ""} disponible${listings.length > 1 ? "s" : ""}`}
+          />
+
+          {loading ? (
+            <ActivityIndicator color={colors.sunshine} style={styles.loader} />
+          ) : rows.length === 0 ? (
+            <View style={styles.emptyCard}>
+              <Text style={styles.emptyEmoji}>🔍</Text>
+              <Text style={text.h2}>Aucun résultat</Text>
+              <Text style={[text.body, styles.emptyHint]}>
+                {isSupabaseConfigured
+                  ? normalizeSearchQuery(query)
+                    ? "Essayez un autre mot-clé ou changez de catégorie."
+                    : "Aucune annonce disponible pour l'instant."
+                  : "Connectez Supabase pour rechercher des annonces réelles."}
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.grid}>
+              {rows.map((pair, rowIndex) => (
+                <View key={rowIndex} style={styles.gridRow}>
+                  {pair.map((listing) => (
+                    <View key={listing.id} style={styles.gridCell}>
+                      <NearbyToyCard
+                        listing={listing}
+                        onPress={() => router.push(`/listing/${listing.id}`)}
+                      />
+                    </View>
+                  ))}
+                  {pair.length === 1 ? <View style={styles.gridCell} /> : null}
+                </View>
+              ))}
+            </View>
+          )}
         </View>
-
-        {loading ? (
-          <ActivityIndicator color={colors.sunshine} style={styles.loader} />
-        ) : rows.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <Text style={styles.emptyEmoji}>🔍</Text>
-            <Text style={text.h2}>Aucun résultat</Text>
-            <Text style={[text.body, styles.emptyHint]}>
-              {isSupabaseConfigured
-                ? normalizeSearchQuery(query)
-                  ? "Essayez un autre mot-clé ou changez de catégorie."
-                  : "Aucune annonce disponible pour l'instant."
-                : "Connectez Supabase pour rechercher des annonces réelles."}
-            </Text>
-          </View>
-        ) : (
-          <View style={styles.grid}>
-            {rows.map((pair, rowIndex) => (
-              <View key={rowIndex} style={styles.gridRow}>
-                {pair.map((listing) => (
-                  <View key={listing.id} style={styles.gridCell}>
-                    <NearbyToyCard
-                      listing={listing}
-                      semanticScore={
-                        "semanticScore" in listing ? listing.semanticScore : undefined
-                      }
-                      onPress={() => router.push(`/listing/${listing.id}`)}
-                    />
-                  </View>
-                ))}
-                {pair.length === 1 ? <View style={styles.gridCell} /> : null}
-              </View>
-            ))}
-          </View>
-        )}
       </ScrollView>
     </View>
   );
@@ -309,30 +285,22 @@ export default function SearchScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   scroll: { paddingBottom: 120 },
-  header: {
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.sm,
+  searchWrap: {
+    paddingHorizontal: HOME_GUTTER,
+    marginBottom: HOME_BLOCK_GAP,
   },
-  headerTitle: {
-    ...text.h1,
-    color: onGradient.title,
-  },
-  headerSub: {
-    ...text.body,
-    color: onGradient.body,
-    marginTop: 4,
+  homeStack: {
+    paddingHorizontal: HOME_GUTTER,
+    gap: HOME_BLOCK_GAP,
   },
   setupBanner: {
-    marginHorizontal: spacing.md,
-    marginBottom: spacing.md,
+    alignSelf: "stretch",
     backgroundColor: pastel.sunshine,
     borderRadius: radius.md,
     padding: spacing.sm,
     borderWidth: 1,
     borderColor: "rgba(255, 184, 0, 0.5)",
-  },
-  errorBanner: {
+  },  errorBanner: {
     backgroundColor: pastel.blush,
     borderColor: "rgba(255, 71, 87, 0.35)",
   },
@@ -342,56 +310,11 @@ const styles = StyleSheet.create({
     color: colors.deep,
     textAlign: "center",
   },
-  sortRow: {
-    flexDirection: "row",
-    paddingHorizontal: spacing.md,
-    gap: spacing.sm,
-    marginBottom: spacing.md,
-  },
-  sortChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: radius.pill,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadows.soft,
-  },
-  sortChipActive: {
-    backgroundColor: colors.coral,
-    borderColor: colors.coral,
-  },
-  sortText: {
-    fontFamily: text.caption.fontFamily,
-    fontSize: 12,
-    color: onGradient.body,
-  },
-  sortTextActive: {
-    color: colors.white,
-    fontFamily: text.label.fontFamily,
-  },
-  resultsHeader: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    justifyContent: "space-between",
-    paddingHorizontal: spacing.md,
-    marginBottom: spacing.md,
-  },
-  resultsTitle: {
-    ...text.h2,
-    color: onGradient.title,
-  },
-  count: {
-    fontFamily: text.caption.fontFamily,
-    fontSize: 13,
-    color: onGradient.muted,
-  },
-  grid: { paddingHorizontal: spacing.md },
+  grid: {},
   gridRow: { flexDirection: "row", gap: spacing.sm },
   gridCell: { flex: 1 },
-  loader: { marginVertical: spacing.xl },
+  loader: { marginVertical: spacing.md },
   emptyCard: {
-    marginHorizontal: spacing.md,
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
     padding: spacing.xl,
@@ -399,7 +322,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     ...shadows.soft,
-  },
-  emptyEmoji: { fontSize: 36, marginBottom: spacing.sm },
+  },  emptyEmoji: { fontSize: 36, marginBottom: spacing.sm },
   emptyHint: { textAlign: "center", marginTop: spacing.sm },
 });

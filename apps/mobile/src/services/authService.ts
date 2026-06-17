@@ -1,12 +1,14 @@
 import type { Provider } from "@supabase/supabase-js";
 import * as WebBrowser from "expo-web-browser";
+import * as Linking from "expo-linking";
 import * as QueryParams from "expo-auth-session/build/QueryParams";
-import { makeRedirectUri } from "expo-auth-session";
 import type { Profile } from "@loopi/shared";
+import { Platform } from "react-native";
 import { isSupabaseConfigured, supabase } from "../lib/supabase";
-import { mapProfileRow, PROFILE_SELECT } from "./profileService";
-
 WebBrowser.maybeCompleteAuthSession();
+
+const OAUTH_SESSION_TIMEOUT_MS = 90_000;
+const OAUTH_DISMISS_GRACE_MS = 3_000;
 
 export interface SignUpInput {
   email: string;
@@ -22,8 +24,140 @@ export interface SignInInput {
   password: string;
 }
 
+export interface OAuthSignInOptions {
+  gdprConsent?: boolean;
+  marketingConsent?: boolean;
+}
+
+export const OAUTH_REDIRECT_URI = Linking.createURL("auth/callback");
+
+function mapOAuthError(errorCode: string, params: Record<string, string>): Error {
+  const description = params.error_description ?? params.error ?? errorCode;
+  if (
+    description.includes("Unsupported provider") ||
+    description.includes("provider is not enabled") ||
+    description.includes("missing OAuth secret")
+  ) {
+    return new Error(
+      "Google non activé dans Supabase. Ouvrez Authentication → Providers → Google, renseignez Client ID + Secret (Google Cloud), puis Save."
+    );
+  }
+  if (
+    errorCode === "400" ||
+    description.includes("redirect") ||
+    description.includes("Redirect")
+  ) {
+    return new Error(
+      "Redirect URL non autorisée dans Supabase. Ajoutez loopi://** et exp://** dans Authentication → URL Configuration."
+    );
+  }
+  return new Error(description);
+}
+
+function extractAuthParamsFromUrl(url: string): Record<string, string> {
+  const { params, errorCode } = QueryParams.getQueryParams(url);
+  if (errorCode) throw mapOAuthError(errorCode, params);
+
+  const merged = { ...params };
+  const hashIndex = url.indexOf("#");
+  if (hashIndex >= 0) {
+    const hashParams = new URLSearchParams(url.slice(hashIndex + 1));
+    hashParams.forEach((value, key) => {
+      merged[key] = value;
+    });
+  }
+
+  return merged;
+}
+
+function oauthDisplayName(metadata: Record<string, unknown>): string | null {
+  for (const key of ["display_name", "full_name", "name"]) {
+    const value = metadata[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return null;
+}
+
+function oauthAvatarUrl(metadata: Record<string, unknown>): string | null {
+  for (const key of ["avatar_url", "picture"]) {
+    const value = metadata[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return null;
+}
+
+async function syncOAuthUserProfile(
+  userId: string,
+  metadata: Record<string, unknown>,
+  options?: OAuthSignInOptions
+) {
+  if (!supabase) return;
+
+  const payload: Record<string, unknown> = {};
+  const displayName = oauthDisplayName(metadata);
+  const avatarUrl = oauthAvatarUrl(metadata);
+
+  if (displayName) payload.display_name = displayName;
+  if (avatarUrl) payload.avatar_url = avatarUrl;
+  if (options?.gdprConsent) {
+    payload.gdpr_consent_at = new Date().toISOString();
+    payload.marketing_consent = options.marketingConsent ?? false;
+  }
+
+  if (Object.keys(payload).length === 0) return;
+
+  const { error } = await supabase.from("profiles").update(payload).eq("id", userId);
+  if (error) throw mapAuthError(error);
+}
+
+export async function recordGdprConsent(marketingConsent = false): Promise<void> {
+  if (!supabase) {
+    throw new Error("Supabase non configuré.");
+  }
+
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session?.user) {
+    throw new Error("Session expirée. Reconnectez-vous.");
+  }
+
+  const { error } = await supabase
+    .from("profiles")
+    .update({
+      gdpr_consent_at: new Date().toISOString(),
+      marketing_consent: marketingConsent,
+    })
+    .eq("id", session.user.id);
+
+  if (error) throw mapAuthError(error);
+}
+
+export async function fetchHasGdprConsent(userId: string): Promise<boolean> {
+  if (!supabase) return false;
+
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("gdpr_consent_at")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (error) throw mapAuthError(error);
+  return Boolean(data?.gdpr_consent_at);
+}
+
 function mapAuthError(error: { message?: string; code?: string }): Error {
   const msg = error.message ?? "Erreur d'authentification";
+  if (
+    msg.includes("Unsupported provider") ||
+    msg.includes("provider is not enabled") ||
+    msg.includes("missing OAuth secret") ||
+    msg.includes("fournisseur non pris en charge")
+  ) {
+    return new Error(
+      "Google non activé dans Supabase. Ouvrez Authentication → Providers → Google, renseignez Client ID + Secret (Google Cloud), puis Save."
+    );
+  }
   if (msg.includes("over_email_send_rate_limit") || error.code === "over_email_send_rate_limit") {
     return new Error(
       "Trop de tentatives. Attends 5–10 min ou désactive la confirmation email dans Supabase (Auth → Email)."
@@ -122,26 +256,118 @@ export async function signIn({ email, password }: SignInInput) {
   return data;
 }
 
+function isOAuthCallbackUrl(url: string): boolean {
+  return url.includes("auth/callback");
+}
+
 async function createSessionFromUrl(url: string) {
-  if (!supabase) return;
-  const { params, errorCode } = QueryParams.getQueryParams(url);
-  if (errorCode) throw new Error(errorCode);
-  const { access_token, refresh_token } = params;
-  if (!access_token) return;
+  if (!supabase) {
+    throw new Error("Supabase non configuré.");
+  }
+
+  const params = extractAuthParamsFromUrl(url);
+  const accessToken = params.access_token;
+  const refreshToken = params.refresh_token;
+
+  if (!accessToken) {
+    throw new Error("Connexion OAuth incomplète : aucun jeton reçu.");
+  }
+
   const { error } = await supabase.auth.setSession({
-    access_token,
-    refresh_token,
+    access_token: accessToken,
+    refresh_token: refreshToken,
   });
   if (error) throw mapAuthError(error);
 }
 
+function waitForOAuthCallback(
+  authUrl: string,
+  redirectTo: string,
+  timeoutMs = OAUTH_SESSION_TIMEOUT_MS
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    let dismissGraceId: ReturnType<typeof setTimeout> | undefined;
+    let linkingSubscription: { remove: () => void } | undefined;
+
+    const cleanup = () => {
+      if (timeoutId) clearTimeout(timeoutId);
+      if (dismissGraceId) clearTimeout(dismissGraceId);
+      linkingSubscription?.remove();
+    };
+
+    const finish = (url: string) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(url);
+    };
+
+    const fail = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(error);
+    };
+
+    const handleIncomingUrl = (url: string | null) => {
+      if (!url || !isOAuthCallbackUrl(url)) return;
+      if (__DEV__) {
+        console.warn("[OAuth] callback via deep link");
+      }
+      finish(url);
+    };
+
+    linkingSubscription = Linking.addEventListener("url", (event) => {
+      handleIncomingUrl(event.url);
+    });
+
+    void Linking.getInitialURL().then(handleIncomingUrl);
+
+    timeoutId = setTimeout(() => {
+      fail(
+        new Error(
+          "La connexion Google a expiré. Fermez le navigateur, relancez l'app et réessayez. Sur Expo Go Android, ce flux est parfois instable — un build de dev est recommandé."
+        )
+      );
+    }, timeoutMs);
+
+    void WebBrowser.openAuthSessionAsync(authUrl, redirectTo, {
+      showInRecents: true,
+    })
+      .then((result) => {
+        if (settled) return;
+        if (__DEV__) {
+          console.warn("[OAuth] openAuthSessionAsync result:", result.type);
+        }
+        if (result.type === "success") {
+          finish(result.url);
+          return;
+        }
+        // Custom Tabs Android : le deep link peut arriver après dismiss
+        dismissGraceId = setTimeout(() => {
+          if (!settled) {
+            fail(new Error("Connexion annulée."));
+          }
+        }, OAUTH_DISMISS_GRACE_MS);
+      })
+      .catch((error: unknown) => {
+        fail(error instanceof Error ? error : new Error("Connexion OAuth impossible."));
+      });
+  });
+}
+
 /** Connexion Google ou Apple (OAuth Supabase) */
-export async function signInWithOAuth(provider: Provider) {
+export async function signInWithOAuth(provider: Provider, options?: OAuthSignInOptions) {
   if (!isSupabaseConfigured || !supabase) {
     throw new Error("Supabase non configuré. Copiez .env.example vers .env.");
   }
 
-  const redirectTo = makeRedirectUri({ scheme: "loopi" });
+  const redirectTo = OAUTH_REDIRECT_URI;
+  if (__DEV__) {
+    console.warn("[OAuth] redirect URI:", redirectTo);
+  }
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider,
     options: { redirectTo, skipBrowserRedirect: true },
@@ -149,12 +375,23 @@ export async function signInWithOAuth(provider: Provider) {
   if (error) throw mapAuthError(error);
   if (!data.url) throw new Error("Impossible d'ouvrir la connexion OAuth.");
 
-  const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-  if (result.type !== "success") {
-    throw new Error("Connexion annulée.");
+  if (Platform.OS === "android") {
+    try {
+      await WebBrowser.coolDownAsync();
+    } catch {
+      // Session navigateur déjà fermée
+    }
   }
-  await createSessionFromUrl(result.url);
+
+  const callbackUrl = await waitForOAuthCallback(data.url, redirectTo);
+  await createSessionFromUrl(callbackUrl);
+
   const { data: sessionData } = await supabase.auth.getSession();
+  const user = sessionData.session?.user;
+  if (user) {
+    await syncOAuthUserProfile(user.id, user.user_metadata ?? {}, options);
+  }
+
   return sessionData;
 }
 
@@ -179,15 +416,10 @@ export function onAuthStateChange(callback: (session: Awaited<ReturnType<typeof 
 }
 
 export async function fetchCurrentProfile(userId: string): Promise<Profile | null> {
-  if (!supabase) return null;
-
-  const { data, error } = await supabase
-    .from("profiles")
-    .select(PROFILE_SELECT)
-    .eq("id", userId)
-    .single();
-
-  if (error || !data) return null;
-
-  return mapProfileRow(data);
+  const { fetchProfileWithFallback } = await import("./profileService");
+  try {
+    return await fetchProfileWithFallback(userId);
+  } catch {
+    return null;
+  }
 }

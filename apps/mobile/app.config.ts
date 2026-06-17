@@ -9,7 +9,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: "Loopi",
   slug: "toyswap",
   owner: "mikasandro",
-  version: "0.2.0",
+  version: "0.2.1",
   scheme: "loopi",
   orientation: "portrait",
   icon: "./assets/icon.png",

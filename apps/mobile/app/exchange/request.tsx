@@ -16,7 +16,6 @@ import {
 } from "../../src/services/listingService";
 import { usePremiumUpsell } from "../../src/contexts/PremiumUpsellContext";
 import { canInitiateExchange, requestExchange } from "../../src/services/exchangeService";
-import { ServiceFeeNotice } from "../../src/components/ui/ServiceFeeNotice";
 import { useAuthStore } from "../../src/stores/authStore";
 import { isSupabaseConfigured } from "../../src/lib/supabase";
 import {
@@ -24,11 +23,13 @@ import {
   FREE_EXCHANGES_PER_MONTH,
   FREE_PLAN_NAME,
   SUBSCRIPTION_NAME,
-  getServiceFeeEurForExchange,
+  DEFAULT_DELIVERY_METHOD,
+  type DeliveryMethod,
+  type Listing,
 } from "@loopi/shared";
+import { DeliveryMethodPicker } from "../../src/components/ui/DeliveryMethodPicker";
 import { CATEGORY_LABELS, colors, radius, spacing } from "../../src/theme/colors";
 import { text } from "../../src/theme/typography";
-import type { Listing } from "@loopi/shared";
 
 export default function ExchangeRequestScreen() {
   const router = useRouter();
@@ -43,6 +44,7 @@ export default function ExchangeRequestScreen() {
   const [myListings, setMyListings] = useState<Listing[]>([]);
   const [myListingId, setMyListingId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>(DEFAULT_DELIVERY_METHOD);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -50,7 +52,7 @@ export default function ExchangeRequestScreen() {
 
   useEffect(() => {
     if (!isSupabaseConfigured || !userId || !params.listingId) {
-      router.replace("/(tabs)");
+      router.replace("/(tabs)/search");
       return;
     }
 
@@ -135,6 +137,7 @@ export default function ExchangeRequestScreen() {
         recipientListingId: targetListing.id,
         bundleListingIds,
         initialMessage: message,
+        deliveryMethod,
       });
       router.replace(`/exchange/${exchange.id}`);
     } catch (e) {
@@ -162,10 +165,6 @@ export default function ExchangeRequestScreen() {
 
   const isDon = targetListing.isDonationOnly;
   const bundleCount = selectedBundleIds.length;
-  const serviceFeeEur = getServiceFeeEurForExchange(
-    bundleCount,
-    profile?.subscriptionStatus
-  );
 
   function toggleBundleListing(listingId: string) {
     setSelectedBundleIds((prev) => {
@@ -223,17 +222,23 @@ export default function ExchangeRequestScreen() {
             <Text style={styles.hint}>Publiez d&apos;abord un jouet pour proposer un échange.</Text>
           ) : (
             <View style={styles.chips}>
-              {myListings.map((item) => (
-                <Pressable
-                  key={item.id}
-                  style={[styles.chip, myListingId === item.id && styles.chipActive]}
-                  onPress={() => setMyListingId(item.id)}
-                >
-                  <Text style={styles.chipText} numberOfLines={1}>
-                    {item.title}
-                  </Text>
-                </Pressable>
-              ))}
+              {myListings.map((item) => {
+                const active = myListingId === item.id;
+                return (
+                  <Pressable
+                    key={item.id}
+                    style={[styles.chip, active && styles.chipActive]}
+                    onPress={() => setMyListingId(item.id)}
+                  >
+                    <Text
+                      style={[styles.chipText, active && styles.chipTextActive]}
+                      numberOfLines={1}
+                    >
+                      {item.title}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </View>
           )}
         </>
@@ -253,7 +258,7 @@ export default function ExchangeRequestScreen() {
               style={[styles.chip, styles.chipActive]}
               disabled
             >
-              <Text style={styles.chipText} numberOfLines={1}>
+              <Text style={[styles.chipText, styles.chipTextActive]} numberOfLines={1}>
                 ✓ {targetListing.title}
               </Text>
             </Pressable>
@@ -265,7 +270,10 @@ export default function ExchangeRequestScreen() {
                   style={[styles.chip, selected && styles.chipActive]}
                   onPress={() => toggleBundleListing(item.id)}
                 >
-                  <Text style={styles.chipText} numberOfLines={1}>
+                  <Text
+                    style={[styles.chipText, selected && styles.chipTextActive]}
+                    numberOfLines={1}
+                  >
                     {selected ? "✓ " : "+ "}
                     {item.title}
                   </Text>
@@ -275,6 +283,12 @@ export default function ExchangeRequestScreen() {
           </View>
         </>
       ) : null}
+
+      <Text style={styles.label}>Mode de livraison</Text>
+      <Text style={styles.hint}>
+        Choisissez comment vous souhaitez recevoir ou échanger le jouet.
+      </Text>
+      <DeliveryMethodPicker value={deliveryMethod} onChange={setDeliveryMethod} />
 
       <Text style={styles.label}>Message (optionnel)</Text>
       <TextInput
@@ -287,15 +301,6 @@ export default function ExchangeRequestScreen() {
       />
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
-
-      {!blockReason ? (
-        <ServiceFeeNotice
-          feeEur={serviceFeeEur}
-          bundleItemCount={bundleCount}
-          subscriptionStatus={profile?.subscriptionStatus}
-          donReceiverPays={isDon}
-        />
-      ) : null}
 
       <Pressable
         style={[
@@ -352,8 +357,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  chipActive: { borderColor: colors.coral, backgroundColor: colors.blushMuted },
-  chipText: { fontSize: 14, fontWeight: "600" },
+  chipActive: { borderColor: colors.mint, backgroundColor: colors.mint },
+  chipText: { fontSize: 14, fontWeight: "600", color: colors.deep },
+  chipTextActive: { color: colors.white, fontWeight: "800" },
   input: {
     backgroundColor: colors.white,
     borderRadius: radius.md,

@@ -10,6 +10,7 @@ import {
   signInWithOAuth,
   type SignInInput,
   type SignUpInput,
+  type OAuthSignInOptions,
 } from "../services/authService";
 import type { Profile } from "@loopi/shared";
 import { isSupabaseConfigured } from "../lib/supabase";
@@ -23,7 +24,7 @@ interface AuthState {
   initialized: boolean;
   init: () => () => void;
   login: (input: SignInInput) => Promise<void>;
-  loginWithOAuth: (provider: "google" | "apple") => Promise<void>;
+  loginWithOAuth: (provider: "google" | "apple", options?: OAuthSignInOptions) => Promise<void>;
   register: (input: SignUpInput) => Promise<void>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -105,10 +106,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  loginWithOAuth: async (provider) => {
+  loginWithOAuth: async (provider, options) => {
     set({ loading: true });
     try {
-      const { session } = await signInWithOAuth(provider);
+      const { session } = await signInWithOAuth(provider, options);
       const profile = session?.user
         ? await fetchCurrentProfile(session.user.id)
         : null;

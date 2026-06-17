@@ -13,6 +13,7 @@ import { LeaderboardRow } from "../../src/components/ui/LeaderboardRow";
 import { MonthlyRewardsCard } from "../../src/components/ui/MonthlyRewardsCard";
 import { PointsLegendCard } from "../../src/components/ui/PointsLegendCard";
 import { Podium } from "../../src/components/ui/Podium";
+import { UserBadgesSection } from "../../src/components/ui/UserBadgesSection";
 import {
   fetchLeaderboard,
   fetchLeaderboardForDisplay,
@@ -84,7 +85,6 @@ export default function LeaderboardScreen() {
         <View style={styles.header}>
           <DecorativeConfetti />
           <Text style={styles.title}>Top Loopiz 🏆</Text>
-          <Text style={text.body}>Classement · points éco-responsables 🌱</Text>
         </View>
 
         <View style={styles.tabs}>
@@ -116,21 +116,28 @@ export default function LeaderboardScreen() {
 
         {loading ? (
           <ActivityIndicator color={colors.coral} style={styles.loader} />
-        ) : entries.length === 0 ? (
-          <Text style={[text.body, styles.empty]}>
-            Le podium se remplit — publie ton premier jouet pour gagner 300 pts ! 🧸
-          </Text>
         ) : (
           <>
-            <Podium entries={entries} />
-            <Text style={[text.h2, styles.listTitle]}>Classement complet 🌟</Text>
-            {rest.length === 0 ? (
-              <Text style={[text.body, styles.emptySmall]}>
-                Seuls les 3 premiers sont classés pour l&apos;instant.
+            {entries.length === 0 ? (
+              <Text style={[text.body, styles.empty]}>
+                Le podium se remplit — publie ton premier jouet pour gagner 300 pts ! 🧸
               </Text>
             ) : (
-              rest.map((entry) => <LeaderboardRow key={entry.userId} entry={entry} />)
+              <Podium entries={entries} />
             )}
+            <UserBadgesSection />
+            {entries.length > 0 ? (
+              <>
+                <Text style={[text.h2, styles.listTitle]}>Classement complet 🌟</Text>
+                {rest.length === 0 ? (
+                  <Text style={[text.body, styles.emptySmall]}>
+                    Seuls les 3 premiers sont classés pour l&apos;instant.
+                  </Text>
+                ) : (
+                  rest.map((entry) => <LeaderboardRow key={entry.userId} entry={entry} />)
+                )}
+              </>
+            ) : null}
           </>
         )}
 

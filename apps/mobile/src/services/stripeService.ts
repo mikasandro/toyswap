@@ -97,7 +97,7 @@ export async function syncCheckoutSession(sessionId: string): Promise<string> {
 
 export async function savePendingShipment(
   exchangeId: string,
-  payload: { trackingNumber: string }
+  payload: { trackingNumber?: string }
 ): Promise<void> {
   await setStorageItem(`${PENDING_SHIPMENT_PREFIX}${exchangeId}`, JSON.stringify(payload));
 }
@@ -124,6 +124,9 @@ export async function startServiceFeeCheckout(exchangeId: string): Promise<void>
   }
 
   const data = await postStripeApi("/api/stripe/create-service-fee-session", { exchangeId });
+  if (data?.waived) {
+    return;
+  }
   if (!data?.url) {
     throw new Error("URL de paiement Stripe introuvable.");
   }

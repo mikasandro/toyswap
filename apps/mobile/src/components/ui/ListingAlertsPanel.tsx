@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { LinearGradient } from "expo-linear-gradient";
+import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -17,25 +17,32 @@ import {
   type ListingAlert,
 } from "../../services/alertService";
 import { FREE_LISTING_ALERTS_LIMIT } from "@loopi/shared";
-import { getAlertKeywordSuggestions } from "../../utils/smartSearch";
-import { colors, pastel, radius, spacing } from "../../theme/colors";
+import { colors, pastel, radius, shadows, spacing } from "../../theme/colors";
 import { text } from "../../theme/typography";
 
 interface ListingAlertsPanelProps {
   userId: string | undefined;
   suggestedQuery?: string;
+  inset?: boolean;
+  variant?: "default" | "carousel";
 }
 
 function parseKeywords(raw: string): string[] {
   return [...new Set(raw.split(/[,;]+/).map((part) => part.trim()).filter((part) => part.length >= 2))];
 }
 
-export function ListingAlertsPanel({ userId, suggestedQuery }: ListingAlertsPanelProps) {
+export function ListingAlertsPanel({
+  userId,
+  suggestedQuery,
+  inset = false,
+  variant = "default",
+}: ListingAlertsPanelProps) {
   const { tryShow } = usePremiumUpsell();
   const [alerts, setAlerts] = useState<ListingAlert[]>([]);
   const [draft, setDraft] = useState(suggestedQuery ?? "");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const isCarousel = variant === "carousel";
 
   const load = useCallback(async () => {
     if (!userId) {
@@ -62,11 +69,6 @@ export function ListingAlertsPanel({ userId, suggestedQuery }: ListingAlertsPane
     }
   }, [suggestedQuery, draft]);
 
-  const keywordSuggestions = useMemo(
-    () => getAlertKeywordSuggestions(suggestedQuery ?? draft, alerts.map((a) => a.queryText)),
-    [alerts, draft, suggestedQuery]
-  );
-
   async function handleCreate() {
     if (!userId) {
       Alert.alert("Connexion requise", "Connectez-vous pour créer une alerte.");
@@ -75,7 +77,7 @@ export function ListingAlertsPanel({ userId, suggestedQuery }: ListingAlertsPane
 
     const keywords = parseKeywords(draft);
     if (keywords.length === 0) {
-      Alert.alert("Mot-clé requis", "Saisissez au moins 2 caractères ou choisissez une suggestion.");
+      Alert.alert("Mot-clé requis", "Saisissez au moins 2 caractères.");
       return;
     }
 
@@ -127,23 +129,57 @@ export function ListingAlertsPanel({ userId, suggestedQuery }: ListingAlertsPane
     }
   }
 
-  return (
-    <View style={styles.wrap}>
-      <Text style={styles.title}>Alertes jouets 🔔</Text>
-      <Text style={styles.sub}>
-        Créez une alerte par mot-clé (ex. « Spiderman »). Séparez plusieurs mots-clés par une virgule.
-      </Text>
+  function renderStatus() {
+    if (loading) {
+      return <ActivityIndicator color={colors.coral} style={styles.loader} />;
+    }
+    if (alerts.length === 0) {
+      return <Text style={[styles.empty, isCarousel && styles.emptyCarousel]}>Aucune alerte active.</Text>;
+    }
+    if (isCarousel) {
+      const label = alerts.length === 1 ? "1 alerte active" : `${alerts.length} alertes actives`;
+      return <Text style={styles.statusCarousel}>{label}</Text>;
+    }
+    return alerts.map((alert) => (
+      <View key={alert.id} style={styles.alertRow}>
+        <Text style={styles.alertQuery}>« {alert.queryText} »</Text>
+        <Pressable onPress={() => void handleDelete(alert.id)}>
+          <Text style={styles.delete}>Supprimer</Text>
+        </Pressable>
+      </View>
+    ));
+  }
+
+  const content = (
+    <>
+      <View style={[styles.header, isCarousel && styles.headerCarousel]}>
+        {isCarousel ? (
+          <View style={styles.iconBadge}>
+            <Text style={styles.icon}>🔔</Text>
+          </View>
+        ) : null}
+        <View style={styles.headerText}>
+          <Text style={[styles.title, isCarousel && styles.titleCarousel]}>
+            {isCarousel ? "Alertes jouets" : "Alertes jouets 🔔"}
+          </Text>
+          <Text style={[styles.sub, isCarousel && styles.subCarousel]} numberOfLines={isCarousel ? 1 : undefined}>
+            {isCarousel
+              ? "Soyez notifié dès qu'un jouet correspond"
+              : "Créez une alerte par mot-clé (ex. « Spiderman »). Séparez plusieurs mots-clés par une virgule."}
+          </Text>
+        </View>
+      </View>
 
       <View style={styles.row}>
         <TextInput
-          style={styles.input}
-          placeholder="Ex. Spiderman, Lego, Peluche"
+          style={[styles.input, isCarousel && styles.inputCarousel]}
+          placeholder={isCarousel ? "Ex. Spiderman, Lego…" : "Ex. Spiderman, Lego, Peluche"}
           placeholderTextColor={colors.slateLight}
           value={draft}
           onChangeText={setDraft}
         />
         <Pressable
-          style={[styles.addBtn, saving && styles.addBtnDisabled]}
+          style={[styles.addBtn, isCarousel && styles.addBtnCarousel, saving && styles.addBtnDisabled]}
           onPress={() => void handleCreate()}
           disabled={saving || parseKeywords(draft).length === 0}
         >
@@ -155,37 +191,28 @@ export function ListingAlertsPanel({ userId, suggestedQuery }: ListingAlertsPane
         </Pressable>
       </View>
 
-      {keywordSuggestions.length > 0 ? (
-        <View style={styles.suggestionsBlock}>
-          <Text style={styles.suggestionsLabel}>Suggestions de mots-clés</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-            {keywordSuggestions.map((keyword) => (
-              <Pressable
-                key={keyword}
-                style={styles.chip}
-                onPress={() => setDraft(keyword)}
-              >
-                <Text style={styles.chipText}>{keyword}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        </View>
-      ) : null}
+      {renderStatus()}
+    </>
+  );
 
-      {loading ? (
-        <ActivityIndicator color={colors.coral} style={styles.loader} />
-      ) : alerts.length === 0 ? (
-        <Text style={styles.empty}>Aucune alerte active.</Text>
-      ) : (
-        alerts.map((alert) => (
-          <View key={alert.id} style={styles.alertRow}>
-            <Text style={styles.alertQuery}>« {alert.queryText} »</Text>
-            <Pressable onPress={() => void handleDelete(alert.id)}>
-              <Text style={styles.delete}>Supprimer</Text>
-            </Pressable>
-          </View>
-        ))
-      )}
+  if (isCarousel) {
+    return (
+      <View style={[styles.carouselWrap, inset && styles.carouselWrapInset]}>
+        <LinearGradient
+          colors={["#F5F0FF", "#E8DEFF", "#D4C4FF", "#B8A0F0"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.carouselCard}
+        >
+          {content}
+        </LinearGradient>
+      </View>
+    );
+  }
+
+  return (
+    <View style={[styles.wrap, inset && styles.wrapInset]}>
+      {content}
     </View>
   );
 }
@@ -200,8 +227,55 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(124, 58, 237, 0.2)",
   },
+  wrapInset: {
+    marginHorizontal: 0,
+    marginBottom: 0,
+  },
+  carouselWrap: {
+    flex: 1,
+    borderRadius: radius.xl,
+    ...shadows.soft,
+  },
+  carouselWrapInset: {
+    marginBottom: 0,
+  },
+  carouselCard: {
+    flex: 1,
+    borderRadius: radius.xl,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: "rgba(124, 58, 237, 0.35)",
+    overflow: "hidden",
+  },
+  header: {
+    marginBottom: spacing.sm,
+  },
+  headerCarousel: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    marginBottom: spacing.xs,
+  },
+  iconBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(255, 255, 255, 0.75)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  icon: { fontSize: 22 },
+  headerText: { flex: 1 },
   title: { ...text.h3, marginBottom: 4 },
+  titleCarousel: {
+    fontSize: 16,
+    marginBottom: 2,
+  },
   sub: { ...text.caption, color: colors.slate, marginBottom: spacing.sm },
+  subCarousel: {
+    marginBottom: 0,
+    fontSize: 12,
+  },
   row: { flexDirection: "row", gap: spacing.sm, alignItems: "center" },
   input: {
     flex: 1,
@@ -214,6 +288,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
+  inputCarousel: {
+    paddingVertical: 8,
+    fontSize: 13,
+  },
   addBtn: {
     width: 44,
     height: 44,
@@ -222,27 +300,22 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  addBtnCarousel: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+  },
   addBtnDisabled: { opacity: 0.6 },
   addBtnText: { color: colors.white, fontSize: 22, fontWeight: "700" },
-  suggestionsBlock: { marginTop: spacing.sm },
-  suggestionsLabel: {
-    fontFamily: text.caption.fontFamily,
-    fontSize: 12,
-    color: colors.slate,
-    marginBottom: 6,
-  },
-  chipRow: { gap: 8, paddingVertical: 2 },
-  chip: {
-    backgroundColor: colors.white,
-    borderRadius: radius.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  chipText: { fontFamily: text.caption.fontFamily, fontSize: 12, color: colors.deep },
   loader: { marginTop: spacing.sm },
   empty: { ...text.caption, color: colors.slate, marginTop: spacing.sm },
+  emptyCarousel: { marginTop: spacing.xs, fontSize: 11 },
+  statusCarousel: {
+    ...text.caption,
+    color: colors.slate,
+    marginTop: spacing.xs,
+    fontSize: 11,
+  },
   alertRow: {
     flexDirection: "row",
     alignItems: "center",

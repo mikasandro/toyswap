@@ -1,4 +1,4 @@
-import type { Exchange, ExchangeMessage, ExchangeStatus } from "@loopi/shared";
+import type { Exchange, ExchangeMessage, ExchangeStatus, DeliveryMethod } from "@loopi/shared";
 import {
   FREE_EXCHANGES_PER_MONTH,
   MAX_EXCHANGE_CANCELLATIONS,
@@ -10,11 +10,21 @@ import {
   formatPriceEur,
   BUNDLE_MAX_ITEMS,
   getServiceFeeEurForExchange,
+  getServiceFeeEurForProfile,
   isAccountSuspended,
   isPremiumSubscription,
+  canConfirmReceiptForUser,
+  canDonShipperProceed,
+  hasUserPaidServiceFee,
+  deliveryMethodLabel,
+  isHandDelivery,
+  assertDeliveryMethod,
+  DEFAULT_DELIVERY_METHOD,
+  donAcceptanceSystemMessage,
+  donShipperNotificationBody,
+  validateTrackingNumber,
 } from "@loopi/shared";
 import { isServiceFeeBypassedForTesting } from "./stripeService";
-import { canConfirmReceiptForUser, hasUserPaidServiceFee } from "@loopi/shared";
 import { canSubmitShipmentTracking } from "../utils/exchangeRoles";
 import { isSupabaseConfigured, supabase } from "../lib/supabase";
 import { sendExchangeNotification } from "./notificationService";
@@ -78,6 +88,7 @@ type ExchangeRow = {
   recipient_confirmed_at: string | null;
   bundle_item_count?: number | null;
   bundle_listing_ids?: string[] | null;
+  delivery_method?: DeliveryMethod | null;
   initiator_listing?: { title: string } | { title: string }[] | null;
   recipient_listing?: { title: string } | { title: string }[] | null;
 };
@@ -120,6 +131,7 @@ function mapExchange(row: ExchangeRow, viewerId?: string): Exchange {
     recipientListingTitle: recipientListing?.title,
     bundleItemCount: row.bundle_item_count ?? 1,
     bundleListingIds: row.bundle_listing_ids ?? undefined,
+    deliveryMethod: row.delivery_method ?? DEFAULT_DELIVERY_METHOD,
     serviceFeePaidAt: row.service_fee_paid_at ?? undefined,
     initiatorServiceFeePaidAt: row.initiator_service_fee_paid_at ?? undefined,
     recipientServiceFeePaidAt: row.recipient_service_fee_paid_at ?? undefined,
@@ -154,7 +166,7 @@ const EXCHANGE_SELECT = `
   initiator_shipped_at, recipient_shipped_at,
   initiator_received_at, recipient_received_at,
   created_at, initiator_confirmed_at, recipient_confirmed_at,
-  bundle_item_count, bundle_listing_ids,
+  bundle_item_count, bundle_listing_ids, delivery_method,
   initiator_listing:listings!exchanges_initiator_listing_id_fkey ( title ),
   recipient_listing:listings!exchanges_recipient_listing_id_fkey ( title )
 `;
@@ -339,6 +351,7 @@ export async function requestExchange(input: {
   recipientListingId: string;
   bundleListingIds?: string[];
   initialMessage?: string;
+  deliveryMethod?: DeliveryMethod;
 }) {
   if (input.type === "swap" && !input.initiatorListingId) {
     throw new Error("Sélectionnez l'annonce que vous proposez en échange.");
@@ -434,6 +447,8 @@ export async function requestExchange(input: {
     }
   }
 
+  const deliveryMethod = input.deliveryMethod ?? DEFAULT_DELIVERY_METHOD;
+
   const insertRow: Record<string, unknown> = {
     initiator_id: input.initiatorId,
     recipient_id: input.recipientId,
@@ -441,6 +456,7 @@ export async function requestExchange(input: {
     recipient_listing_id: input.recipientListingId,
     bundle_item_count: uniqueBundleIds.length,
     bundle_listing_ids: uniqueBundleIds,
+    delivery_method: deliveryMethod,
     status: "requested",
   };
   if (input.initiatorListingId) {
@@ -461,8 +477,8 @@ export async function requestExchange(input: {
     data.id,
     input.initiatorId,
     input.type === "don"
-      ? "🎁 Nouvelle demande de don envoyée."
-      : "🔄 Nouvelle proposition d'échange envoyée."
+      ? `🎁 Nouvelle demande de don envoyée · ${deliveryMethodLabel(deliveryMethod)}`
+      : `🔄 Nouvelle proposition d'échange · ${deliveryMethodLabel(deliveryMethod)}`
   );
 
   if (input.initialMessage?.trim()) {
@@ -537,7 +553,10 @@ export async function acceptExchange(exchangeId: string, userId: string) {
     await insertSystemMessage(
       exchangeId,
       userId,
-      `✅ Don accepté. Expédition sous ${SHIPMENT_DEADLINE_HOURS}h après paiement des frais.`
+      donAcceptanceSystemMessage(
+        assertDeliveryMethod(exchange.delivery_method),
+        SHIPMENT_DEADLINE_HOURS
+      )
     );
     await scheduleShipmentDeadlineReminders(exchangeId, deadline);
     await sendExchangeNotification({
@@ -550,8 +569,8 @@ export async function acceptExchange(exchangeId: string, userId: string) {
     await sendExchangeNotification({
       targetUserId: exchange.recipient_id,
       exchangeId,
-      title: "Expédition du don",
-      body: "Après paiement du receveur, expédiez le colis sous 72h.",
+      title: exchange.delivery_method === "hand_delivery" ? "Remise du don" : "Expédition du don",
+      body: donShipperNotificationBody(exchange.delivery_method),
       type: "exchange_awaiting_shipment",
     });
 
@@ -868,32 +887,45 @@ export async function submitShipment(
   }
 
   const mapped = mapExchange(exchange as ExchangeRow, userId);
-  const userPaidFee =
-    hasUserPaidServiceFee(mapped, userId) || isServiceFeeBypassedForTesting;
+  const isDonShipper =
+    exchange.type === "don" && userId === exchange.recipient_id;
+  const userPaidFee = isDonShipper
+    ? canDonShipperProceed(mapped) || isServiceFeeBypassedForTesting
+    : hasUserPaidServiceFee(mapped, userId) || isServiceFeeBypassedForTesting;
 
   if (!userPaidFee) {
     const { data: payerProfile } = await supabase
       .from("profiles")
-      .select("subscription_status")
-      .eq("id", userId)
+      .select(
+        "subscription_status, premium_grace_until, referral_premium_until, leaderboard_premium_until"
+      )
+      .eq("id", isDonShipper ? exchange.initiator_id : userId)
       .single();
     const bundleCount = exchange.bundle_item_count ?? 1;
-    const serviceFee = getServiceFeeEurForExchange(
-      bundleCount,
-      payerProfile?.subscription_status
-    );
+    const serviceFee = getServiceFeeEurForProfile(bundleCount, payerProfile);
     const feeHint =
       exchange.type === "don"
         ? "Le receveur doit régler les frais avant l'expédition."
         : "Réglez vos frais de service avant d'expédier votre colis.";
     throw new Error(`Frais non réglés (${formatPriceEur(serviceFee)}). ${feeHint}`);
   }
-  if (!input.trackingNumber?.trim() && !input.photoUrl) {
+
+  const deliveryMethod = assertDeliveryMethod(exchange.delivery_method);
+  const handDelivery = isHandDelivery(deliveryMethod);
+  const tracking = input.trackingNumber?.trim() ?? null;
+
+  if (!handDelivery && tracking) {
+    const validation = validateTrackingNumber(deliveryMethod, tracking);
+    if (!validation.valid) {
+      throw new Error(validation.error ?? "Numéro de suivi invalide.");
+    }
+  }
+
+  if (!handDelivery && !tracking && !input.photoUrl) {
     throw new Error("Numéro de suivi ou photo requis");
   }
 
   const now = new Date().toISOString();
-  const tracking = input.trackingNumber?.trim() ?? null;
   const isInitiator = userId === exchange.initiator_id;
   const updates: Record<string, string | null> = { updated_at: now };
 
@@ -936,9 +968,11 @@ export async function submitShipment(
   await insertSystemMessage(
     exchangeId,
     userId,
-    tracking
-      ? `📦 Colis expédié — suivi : ${tracking}`
-      : "📦 Colis expédié (photo de preuve ajoutée)."
+    handDelivery
+      ? "🤝 Remise en main propre confirmée."
+      : tracking
+        ? `📦 Colis expédié (${deliveryMethodLabel(deliveryMethod)}) — suivi : ${tracking}`
+        : "📦 Colis expédié (photo de preuve ajoutée)."
   );
 
   const otherUserId =
@@ -951,7 +985,7 @@ export async function submitShipment(
     body:
       exchange.type === "swap" && !bothShipped
         ? "Votre correspondant attend encore votre envoi."
-        : "Confirmez la réception dès réception du colis (+600 pts).",
+        : `Confirmez la réception dès réception du colis (+${POINTS.EXCHANGE_RECEIVED} pts).`,
     type: "exchange_shipped",
   });
 }

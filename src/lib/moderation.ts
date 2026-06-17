@@ -45,21 +45,6 @@ function isBlockingModerationFlag(flag: string): boolean {
   return flag.includes("sexual") || flag === "violence" || flag === "violence/graphic";
 }
 
-function sanitizeVisionMessage(message: string | undefined, category?: string): string | undefined {
-  if (!message?.trim()) return message;
-  if (!isModeCategory(category)) return message;
-  const lower = message.toLowerCase();
-  if (
-    lower.includes("pas un jouet") ||
-    lower.includes("not a toy") ||
-    lower.includes("jouet") ||
-    lower.includes("not_toy")
-  ) {
-    return undefined;
-  }
-  return message;
-}
-
 function getCategoryLabel(category?: string): string {
   if (!category) return "jouet pour enfant";
   return CATEGORY_LABELS[category] ?? "jouet pour enfant";
@@ -256,9 +241,6 @@ function collectFlags(result: NonNullable<OpenAIModerationResponse["results"]>[n
   return flags;
 }
 
-/** Au-delà de ce score texte (drogue/porno), la vision confirme — en dessous, pas d'appel vision si pas de photo. */
-const VISION_REVIEW_SCORE = 0.08;
-
 const STRICT_OMNI_CATEGORIES = ["sexual", "sexual/minors", "illicit", "illicit/violent"] as const;
 
 function getStrictCategoryMaxScore(
@@ -274,13 +256,13 @@ function getStrictCategoryMaxScore(
 }
 
 function shouldRunVisionReview(
-  omni: { flags: string[]; maxStrictScore: number },
-  imageCount: number
+  _omni: { flags: string[]; maxStrictScore: number },
+  _imageCount: number
 ): boolean {
-  if (imageCount === 0) return false;
-  if (omni.flags.length > 0) return false;
-  // Texte clairement OK et sans photo suspecte côté standard → vision pour les jouets vs drogue
-  return true;
+  if (process.env.MODERATION_ENABLE_VISION === "true") {
+    return _imageCount > 0 && _omni.flags.length === 0;
+  }
+  return false;
 }
 
 interface VisionVerdict {

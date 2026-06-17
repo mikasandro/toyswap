@@ -9,6 +9,7 @@ interface ServiceFeeNoticeProps {
   subscriptionStatus?: string;
   compact?: boolean;
   donReceiverPays?: boolean;
+  handDelivery?: boolean;
 }
 
 export function ServiceFeeNotice({
@@ -17,6 +18,7 @@ export function ServiceFeeNotice({
   subscriptionStatus,
   compact,
   donReceiverPays,
+  handDelivery,
 }: ServiceFeeNoticeProps) {
   const breakdown =
     bundleItemCount > 1 && subscriptionStatus
@@ -32,8 +34,12 @@ export function ServiceFeeNotice({
       {!compact ? (
         <Text style={styles.hint}>
           {donReceiverPays
-            ? "En mode don, le receveur règle les frais de port et de service avant l'expédition."
-            : "Chaque participant règle ses propres frais avant d'expédier son colis. Loopi Illimité : tarifs réduits."}
+            ? handDelivery
+              ? "En mode don, le receveur règle les frais de service avant la remise en main propre."
+              : "En mode don, le receveur règle les frais de port et de service avant l'expédition."
+            : handDelivery
+              ? "Chaque participant règle ses frais avant la remise. Convenez du lieu via le chat."
+              : "Chaque participant règle ses propres frais avant d'expédier son colis. Loopi Illimité : tarifs réduits."}
         </Text>
       ) : null}
     </View>

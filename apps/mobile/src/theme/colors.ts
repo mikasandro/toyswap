@@ -1,4 +1,4 @@
-import type { ToyCategory, ToyCondition } from "@loopi/shared";
+import type { Listing, ListingGender, ToyCategory, ToyCondition } from "@loopi/shared";
 import { getConditionLabels, getConditionEmojis, LISTING_CONDITIONS, MODE_CATEGORIES } from "@loopi/shared";
 
 export { MODE_CATEGORIES };
@@ -199,10 +199,19 @@ export const TOY_CATEGORIES = ALL_LISTING_CATEGORIES;
 
 export const CAROUSEL_CATEGORIES = ALL_LISTING_CATEGORIES.filter((c) => c !== "autre");
 
-export const CATEGORY_STYLES: Record<
-  string,
-  { emoji: string; bg: string; accent: string; cardBg: string }
-> = {
+export type ListingVisualStyle = {
+  emoji: string;
+  bg: string;
+  accent: string;
+  cardBg: string;
+};
+
+export const GENDER_STYLES: Record<ListingGender, ListingVisualStyle> = {
+  boy: { emoji: "👦", bg: "#8EC5FF", accent: colors.sky, cardBg: "#C5E3FF" },
+  girl: { emoji: "👧", bg: "#FFD6E8", accent: "#FF6B9D", cardBg: "#FFE8F2" },
+};
+
+export const CATEGORY_STYLES: Record<string, ListingVisualStyle> = {
   peluches: { emoji: "🧸", bg: "#FFE0EC", accent: "#FF4757", cardBg: "#FFE8F0" },
   jeux_construction: { emoji: "🧱", bg: "#C5E3FF", accent: "#3B9DFF", cardBg: "#D6EBFF" },
   jeux_societe: { emoji: "🎲", bg: "#E8DEFF", accent: "#A855F7", cardBg: "#F0E8FF" },
@@ -226,6 +235,13 @@ export const CATEGORY_STYLES: Record<
   manteaux_vestes: { emoji: "🧥", bg: "#C8FAE8", accent: "#00B894", cardBg: "#D8FAF0" },
   puericulture: { emoji: "👶", bg: "#FFE8D6", accent: "#FF8C42", cardBg: "#FFF0E6" },
 };
+
+export function getListingVisualStyle(listing: Pick<Listing, "category" | "gender">): ListingVisualStyle {
+  if (listing.gender) {
+    return GENDER_STYLES[listing.gender];
+  }
+  return CATEGORY_STYLES[listing.category] ?? CATEGORY_STYLES.autre;
+}
 
 export const TOY_CONDITIONS = LISTING_CONDITIONS;
 

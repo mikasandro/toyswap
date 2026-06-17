@@ -51,7 +51,7 @@ const steps = [
   {
     step: "4",
     title: "Gagnez des points",
-    description: "+300 pts à la publication, +600 pts à l'échange terminé. Parrainez vos proches !",
+    description: "+300 pts à la publication, +100 pts à l'échange ou don terminé. Parrainez vos proches !",
   },
 ];
 
