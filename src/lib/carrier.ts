@@ -1,5 +1,4 @@
 import {
-  assertDeliveryMethod,
   carrierProductCode,
   DEFAULT_TOY_WEIGHT_G,
   isHandDelivery,

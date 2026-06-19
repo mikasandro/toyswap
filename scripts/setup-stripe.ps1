@@ -1,4 +1,4 @@
-# Configuration Stripe TOYSWAP — script interactif
+# Configuration Stripe Loopi — script interactif
 # Usage: powershell -ExecutionPolicy Bypass -File scripts/setup-stripe.ps1
 
 $Root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
@@ -13,7 +13,7 @@ $defaultIp = (
 if ([string]::IsNullOrWhiteSpace($defaultIp)) { $defaultIp = "192.168.1.50" }
 
 Write-Host ""
-Write-Host "=== Configuration Stripe TOYSWAP ===" -ForegroundColor Cyan
+Write-Host "=== Configuration Stripe Loopi ===" -ForegroundColor Cyan
 Write-Host "Recuperez vos cles sur https://dashboard.stripe.com/test/apikeys"
 Write-Host ""
 

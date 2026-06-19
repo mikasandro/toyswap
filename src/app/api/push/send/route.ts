@@ -64,6 +64,16 @@ export async function POST(request: Request) {
 
     const sent = await sendExpoPushToUser(profile?.push_token, title.trim(), body.trim(), data);
 
+    if (sent) {
+      await admin
+        .from("notifications")
+        .update({ push_dispatched_at: new Date().toISOString() })
+        .eq("user_id", targetUserId)
+        .eq("title", title.trim())
+        .is("push_dispatched_at", null)
+        .gte("created_at", new Date(Date.now() - 10 * 60 * 1000).toISOString());
+    }
+
     return withCors(NextResponse.json({ sent, hasToken: Boolean(profile?.push_token) }));
   } catch (error) {
     const message = error instanceof Error ? error.message : "Erreur serveur.";

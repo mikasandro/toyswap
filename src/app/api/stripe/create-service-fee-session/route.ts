@@ -8,6 +8,7 @@ import {
 } from "@/lib/pricing";
 import { NextResponse } from "next/server";
 import { corsOptions, withCors } from "@/lib/cors";
+import { getStripeCheckoutBranding } from "@/lib/stripe-branding";
 import { getStripe, getSupabaseAdmin, getSupabaseUserClient } from "@/lib/stripe-server";
 
 export function OPTIONS() {
@@ -224,6 +225,7 @@ export async function POST(request: Request) {
     const session = await getStripe().checkout.sessions.create({
       mode: "payment",
       customer: customerId,
+      ...getStripeCheckoutBranding(),
       line_items: lineItems,
       success_url: `loopi://exchange/shipment-fee-success?exchange_id=${exchange.id}&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `loopi://exchange/${exchange.id}`,

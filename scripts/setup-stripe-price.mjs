@@ -13,7 +13,7 @@ if (!keyMatch) {
   process.exit(1);
 }
 
-const stripe = new Stripe(keyMatch[1].trim(), { apiVersion: "2026-05-27.dahlia" });
+const stripe = new Stripe(keyMatch[1].trim(), { apiVersion: "2024-11-20.acacia" });
 
 async function main() {
   const existing = await stripe.prices.list({

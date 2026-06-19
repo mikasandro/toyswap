@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useRouter, useFocusEffect } from "expo-router";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -10,6 +10,11 @@ import { useDefaultAddress } from "../../src/hooks/useDefaultAddress";
 import { useProfileAvatarPicker } from "../../src/hooks/useProfileAvatarPicker";
 import { getBadgesForPoints, getTopBadgeEmoji } from "../../src/services/badgeService";
 import { isSupabaseConfigured } from "../../src/lib/supabase";
+import {
+  getPushRegistrationStatus,
+  registerPushNotifications,
+  type PushRegistrationStatus,
+} from "../../src/services/pushService";
 import { useAuthStore } from "../../src/stores/authStore";
 import {
   isAccountSuspended,
@@ -51,6 +56,33 @@ export default function ProfileScreen() {
   const exchangesUsed = profile?.exchangesThisMonth ?? 0;
 
   const [logoutModalVisible, setLogoutModalVisible] = useState(false);
+  const [pushStatus, setPushStatus] = useState<PushRegistrationStatus>("unavailable");
+  const [pushRegistering, setPushRegistering] = useState(false);
+
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    void getPushRegistrationStatus().then(setPushStatus);
+  }, [isLoggedIn]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!isLoggedIn) return;
+      void getPushRegistrationStatus().then(setPushStatus);
+    }, [isLoggedIn])
+  );
+
+  async function handleEnablePushNotifications() {
+    if (!userId) return;
+    setPushRegistering(true);
+    try {
+      await registerPushNotifications(userId);
+      setPushStatus(await getPushRegistrationStatus());
+    } finally {
+      setPushRegistering(false);
+    }
+  }
+
+  const showPushBanner = isLoggedIn && pushStatus !== "granted";
 
   const {
     avatarUrl,
@@ -151,6 +183,28 @@ export default function ProfileScreen() {
                 Expédiez sous 72h après validation mutuelle pour éviter une suspension.
               </Text>
             </View>
+          ) : null}
+
+          {showPushBanner ? (
+            <Pressable
+              style={styles.pushBanner}
+              onPress={() => void handleEnablePushNotifications()}
+              disabled={pushRegistering || pushStatus === "unavailable"}
+            >
+              <Text style={styles.pushBannerTitle}>🔔 Activer les notifications</Text>
+              <Text style={styles.pushBannerBody}>
+                {pushStatus === "unavailable"
+                  ? "Disponible sur un build natif (pas Expo Go Android)."
+                  : pushStatus === "denied"
+                    ? "Recevez une alerte à chaque demande d'échange ou de don."
+                    : "Autorisez Loopi à vous envoyer des alertes d'échange."}
+              </Text>
+              {pushRegistering ? (
+                <ActivityIndicator color={colors.deep} style={styles.pushBannerLoader} />
+              ) : pushStatus !== "unavailable" ? (
+                <Text style={styles.pushBannerCta}>Activer →</Text>
+              ) : null}
+            </Pressable>
           ) : null}
 
           <View style={styles.card}>
@@ -299,6 +353,36 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.slate,
   },
+  pushBanner: {
+    backgroundColor: "#E8F4FD",
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    marginBottom: spacing.md,
+    borderWidth: 1,
+    borderColor: "#B8DAF5",
+    ...shadows.soft,
+  },
+  pushBannerTitle: {
+    fontFamily: text.label.fontFamily,
+    fontSize: 15,
+    fontWeight: "700",
+    color: colors.deep,
+    marginBottom: 4,
+  },
+  pushBannerBody: {
+    fontFamily: text.body.fontFamily,
+    fontSize: 13,
+    color: colors.slate,
+    lineHeight: 18,
+  },
+  pushBannerCta: {
+    fontFamily: text.label.fontFamily,
+    fontSize: 14,
+    fontWeight: "700",
+    color: colors.coral,
+    marginTop: spacing.sm,
+  },
+  pushBannerLoader: { marginTop: spacing.sm },
   card: {
     backgroundColor: colors.white,
     borderRadius: radius.xl,

@@ -14,7 +14,7 @@ import {
 } from "../services/authService";
 import type { Profile } from "@loopi/shared";
 import { isSupabaseConfigured } from "../lib/supabase";
-import { registerPushNotifications, clearPushToken } from "../services/pushService";
+import { registerPushNotifications, clearPushToken, setupPushTokenRefresh } from "../services/pushService";
 import { useNotificationStore } from "./notificationStore";
 
 interface AuthState {
@@ -29,6 +29,8 @@ interface AuthState {
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
+
+let activePushRefreshUnsub: (() => void) | undefined;
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   session: null,
@@ -65,9 +67,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
         if (session?.user) {
           useNotificationStore.getState().bindUser(session.user.id);
+          activePushRefreshUnsub?.();
+          activePushRefreshUnsub = setupPushTokenRefresh(session.user.id);
           setTimeout(() => {
             void registerPushNotifications(session.user!.id);
-          }, 4000);
+          }, 1000);
         }
 
         unsub = onAuthStateChange(async (nextSession) => {
@@ -75,8 +79,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           if (nextSession?.user) {
             nextProfile = await fetchCurrentProfile(nextSession.user.id);
             useNotificationStore.getState().bindUser(nextSession.user.id);
+            activePushRefreshUnsub?.();
+            activePushRefreshUnsub = setupPushTokenRefresh(nextSession.user.id);
             void registerPushNotifications(nextSession.user.id);
           } else {
+            activePushRefreshUnsub?.();
+            activePushRefreshUnsub = undefined;
             useNotificationStore.getState().reset();
           }
           set({ session: nextSession, profile: nextProfile });

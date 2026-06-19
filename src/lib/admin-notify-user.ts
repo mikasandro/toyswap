@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { sendExpoPushToUser } from "@/lib/expo-push";
+import { notifyUserPush } from "@/lib/notify-user-push";
 
 export async function adminNotifyUser(
   admin: SupabaseClient,
@@ -15,31 +15,11 @@ export async function adminNotifyUser(
     data.reportId = input.reportId;
   }
 
-  const { error: rpcError } = await admin.rpc("insert_notification", {
-    p_user_id: input.targetUserId,
-    p_title: input.title.trim(),
-    p_body: input.body.trim(),
-    p_data: data,
+  await notifyUserPush(admin, {
+    userId: input.targetUserId,
+    title: input.title,
+    body: input.body,
+    data,
+    insertInApp: true,
   });
-
-  if (rpcError) {
-    throw new Error(rpcError.message || "Notification impossible.");
-  }
-
-  const { data: profile } = await admin
-    .from("profiles")
-    .select("push_token")
-    .eq("id", input.targetUserId)
-    .single();
-
-  try {
-    await sendExpoPushToUser(
-      profile?.push_token,
-      input.title.trim(),
-      input.body.trim(),
-      data
-    );
-  } catch {
-    // Push optionnel
-  }
 }

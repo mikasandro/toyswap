@@ -1,7 +1,7 @@
 import Constants from "expo-constants";
 import * as Device from "expo-device";
 import { isRunningInExpoGo } from "expo";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { isSupabaseConfigured, supabase } from "../lib/supabase";
 
 type NotificationsModule = typeof import("expo-notifications");
@@ -58,6 +58,24 @@ async function ensureAndroidChannel(Notifications: NotificationsModule) {
     vibrationPattern: [0, 250, 250, 250],
     lightColor: "#FF6B6B",
   });
+}
+
+export type PushRegistrationStatus = "granted" | "denied" | "unavailable";
+
+export async function getPushRegistrationStatus(): Promise<PushRegistrationStatus> {
+  if (!Device.isDevice) return "unavailable";
+
+  const Notifications = await getNotifications();
+  if (!Notifications) return "unavailable";
+
+  try {
+    const { status } = await Notifications.getPermissionsAsync();
+    if (status === "granted") return "granted";
+    if (status === "denied") return "denied";
+    return "denied";
+  } catch {
+    return "unavailable";
+  }
 }
 
 export async function registerPushNotifications(userId: string): Promise<string | null> {
@@ -216,16 +234,70 @@ export async function dispatchRemotePush(input: {
   const token = await getAccessToken();
   if (!token) return;
 
+  const url = `${apiBaseUrl.replace(/\/$/, "")}/api/push/send`;
+  const payload = JSON.stringify(input);
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: payload,
+      });
+      if (response.ok) return;
+    } catch (error) {
+      if (attempt === 1) {
+        console.warn("Push distant non envoyé:", error);
+      }
+    }
+  }
+}
+
+const EXCHANGE_PUSH_TYPES = new Set([
+  "exchange_requested",
+  "exchange_accepted",
+  "exchange_validation_pending",
+  "exchange_awaiting_shipment",
+  "exchange_shipped",
+  "exchange_completed",
+  "exchange_cancelled",
+]);
+
+export async function presentLocalExchangeNotification(input: {
+  title: string;
+  body: string;
+  data?: Record<string, unknown>;
+}): Promise<void> {
+  const Notifications = await getNotifications();
+  if (!Notifications) return;
+
+  const type = typeof input.data?.type === "string" ? input.data.type : "";
+  if (!EXCHANGE_PUSH_TYPES.has(type)) return;
+
   try {
-    await fetch(`${apiBaseUrl.replace(/\/$/, "")}/api/push/send`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: input.title,
+        body: input.body,
+        data: input.data ?? {},
+        sound: "default",
       },
-      body: JSON.stringify(input),
+      trigger: null,
     });
   } catch (error) {
-    console.warn("Push distant non envoyé:", error);
+    console.warn("Notification locale non affichée:", error);
   }
+}
+
+export function setupPushTokenRefresh(userId: string): () => void {
+  const subscription = AppState.addEventListener("change", (state) => {
+    if (state === "active") {
+      void registerPushNotifications(userId);
+    }
+  });
+
+  return () => subscription.remove();
 }

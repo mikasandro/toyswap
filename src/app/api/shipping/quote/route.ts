@@ -36,6 +36,12 @@ export async function POST(request: Request) {
       body.weightG
     );
 
+    if (!shipment) {
+      return withCors(
+        NextResponse.json({ error: "Expédition introuvable après devis." }, { status: 500 })
+      );
+    }
+
     return withCors(
       NextResponse.json({
         quote: {

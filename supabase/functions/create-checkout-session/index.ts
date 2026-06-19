@@ -87,6 +87,9 @@ serve(async (req) => {
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
       customer: customerId,
+      branding_settings: {
+        display_name: "Loopi",
+      },
       discounts: [{ coupon: introCouponId }],
       line_items: priceId
         ? [{ price: priceId, quantity: 1 }]

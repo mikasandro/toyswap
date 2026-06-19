@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import type { AppNotification } from "@loopi/shared";
 import { InAppAlertPopup } from "./ui/InAppAlertPopup";
 import { buildExchangeRequestAlert, buildMatchFoundAlert } from "../services/inAppAlertService";
+import { presentLocalExchangeNotification } from "../services/pushService";
 import {
   markNotificationRead,
   subscribeToNotificationInserts,
@@ -11,6 +12,15 @@ import { useAuthStore } from "../stores/authStore";
 import { useInAppAlertStore } from "../stores/inAppAlertStore";
 
 const POPUP_TYPES = new Set(["exchange_requested", "match_found"]);
+const LOCAL_PUSH_TYPES = new Set([
+  "exchange_requested",
+  "exchange_accepted",
+  "exchange_validation_pending",
+  "exchange_awaiting_shipment",
+  "exchange_shipped",
+  "exchange_completed",
+  "exchange_cancelled",
+]);
 
 export function InAppAlertProvider({ children }: { children: ReactNode }) {
   const userId = useAuthStore((s) => s.session?.user?.id);
@@ -21,9 +31,22 @@ export function InAppAlertProvider({ children }: { children: ReactNode }) {
 
   const handleInsert = useCallback(
     async (notification: AppNotification) => {
-      if (!notification.type || !POPUP_TYPES.has(notification.type)) return;
+      if (!notification.type) return;
       if (shownIds.current.has(notification.id)) return;
       shownIds.current.add(notification.id);
+
+      if (LOCAL_PUSH_TYPES.has(notification.type)) {
+        void presentLocalExchangeNotification({
+          title: notification.title,
+          body: notification.body,
+          data: {
+            type: notification.type,
+            exchangeId: notification.exchangeId,
+          },
+        });
+      }
+
+      if (!POPUP_TYPES.has(notification.type)) return;
 
       if (notification.type === "exchange_requested") {
         const payload = await buildExchangeRequestAlert(notification);

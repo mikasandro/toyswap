@@ -9,6 +9,7 @@ import {
   resolveSubscriptionCheckoutDiscounts,
 } from "@/lib/referral-subscription";
 import { buildSubscriptionCheckoutOptions } from "@/lib/stripe-subscription-offer";
+import { getStripeCheckoutBranding } from "@/lib/stripe-branding";
 import { getStripe, getSupabaseAdmin, getSupabaseUserClient } from "@/lib/stripe-server";
 
 export function OPTIONS() {
@@ -77,6 +78,7 @@ export async function POST(request: Request) {
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
       customer: customerId,
+      ...getStripeCheckoutBranding(),
       ...(discounts ? { discounts } : {}),
       line_items: priceId
         ? [{ price: priceId, quantity: 1 }]

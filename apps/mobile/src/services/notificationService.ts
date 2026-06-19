@@ -1,6 +1,5 @@
 import type { AppNotification, NotificationType } from "@loopi/shared";
 import { isSupabaseConfigured, supabase } from "../lib/supabase";
-import { dispatchRemotePush } from "./pushService";
 
 function mapRow(row: {
   id: string;
@@ -194,13 +193,5 @@ export async function sendExchangeNotification(input: {
 
   if (error) {
     console.warn("Notification non envoyée:", error.message);
-    return;
   }
-
-  void dispatchRemotePush({
-    targetUserId: input.targetUserId,
-    title: input.title,
-    body: input.body,
-    data: { type: input.type, exchangeId: input.exchangeId },
-  });
 }

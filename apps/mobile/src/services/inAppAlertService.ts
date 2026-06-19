@@ -86,9 +86,13 @@ export async function buildExchangeRequestAlert(
   return {
     id: `exchange-${notification.id}`,
     kind: "exchange_request",
-    emoji: "🔄",
-    title: "Nouvelle demande d'échange !",
-    body: `${details.displayName} veut échanger avec toi !`,
+    emoji: notification.title.includes("don") ? "🎁" : "🔄",
+    title: notification.title.includes("don")
+      ? "Nouvelle demande de don !"
+      : "Nouvelle demande d'échange !",
+    body: notification.title.includes("don")
+      ? `${details.displayName} souhaite recevoir votre don !`
+      : `${details.displayName} veut échanger avec toi !`,
     imageUrl: details.imageUrl,
     primaryLabel: "Voir la demande",
     secondaryLabel: "Plus tard",

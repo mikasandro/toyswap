@@ -6,7 +6,6 @@ import {
   type DeliveryMethod,
 } from "../../packages/shared/src/delivery";
 import {
-  getCheckoutShipmentUserId,
   hasDonReceiverPaidFees,
   hasUserPaidServiceFee,
 } from "../../packages/shared/src/exchange-participants";
@@ -677,6 +676,9 @@ export async function quoteExchangeShippingOptions(
       weightG,
       true
     );
+    if (!persisted.shipment) {
+      throw new Error("Expédition introuvable après persistance du devis.");
+    }
     return {
       options,
       selected: {
@@ -810,10 +812,11 @@ export async function createExchangeShippingLabel(
   const to =
     exchange.type === "don"
       ? await resolveCounterpartyAddress(
+          admin,
           { initiator_id: exchange.initiator_id, recipient_id: exchange.recipient_id },
           shipperUserId
         )
-      : await resolveCounterpartyAddress(exchange, userId);
+      : await resolveCounterpartyAddress(admin, exchange, userId);
   const labelInput: CreateLabelRequest = {
     carrier,
     weightG: shipmentRow.weight_g ?? DEFAULT_TOY_WEIGHT_G,

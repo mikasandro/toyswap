@@ -38,3 +38,9 @@ file_size_limit = "10MiB"
 
 [functions.stripe-webhook]
 verify_jwt = false
+
+[functions.send-push-notification]
+verify_jwt = true
+
+[functions.dispatch-push-notification]
+verify_jwt = true

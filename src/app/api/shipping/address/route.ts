@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { corsOptions, withCors } from "@/lib/cors";
-import { getSupabaseAdmin, getSupabaseUserClient } from "@/lib/stripe-server";
+import { getSupabaseUserClient } from "@/lib/stripe-server";
 import {
   getDefaultShippingAddressRow,
   mapAddressRow,
