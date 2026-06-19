@@ -1,3 +1,4 @@
+export const APP_BRAND_NAME = "Loopi";
 export const FREE_PLAN_NAME = "Loopi Gratuit";
 export const SUBSCRIPTION_NAME = "Loopi Illimité";
 /** Prix récurrent à partir du 2e mois payant. */
