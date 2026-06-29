@@ -144,17 +144,19 @@ for (const url of [URLS.testers, URLS.versions]) {
 }
 
 const csvPath = path.join(buildDir, "testers-loopi.csv");
+writeFileSync(csvPath, `${testerEmail}\n`, "utf8");
 spawnSync(
   "powershell",
   [
     "-NoProfile",
     "-Command",
-    `Set-Clipboard -Value '${testerEmail}'; Start-Process '${csvPath.replace(/'/g, "''")}'`,
+    `Set-Clipboard -Value '${testerEmail.replace(/'/g, "''")}'`,
   ],
   { stdio: "inherit", shell: true }
 );
+spawnSync("explorer", [`/select,${csvPath}`], { shell: false });
 console.log("\n→ E-mail copié dans le presse-papier :", testerEmail);
-console.log("→ CSV testeurs ouvert :", csvPath);
+console.log("→ CSV généré, dossier ouvert dans l'explorateur :", csvPath);
 console.log("\nDans la fenêtre Play (Testeurs) :");
 console.log("  1. Nom : Loopi testeurs");
 console.log("  2. « Importer un fichier CSV » → testers-loopi.csv");

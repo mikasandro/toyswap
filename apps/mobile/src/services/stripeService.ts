@@ -3,6 +3,8 @@ import * as WebBrowser from "expo-web-browser";
 import { getStorageItem, removeStorageItem, setStorageItem } from "../lib/storage";
 import { supabase } from "../lib/supabase";
 
+WebBrowser.maybeCompleteAuthSession();
+
 const PENDING_SHIPMENT_PREFIX = "pending_shipment_";
 
 const stripePublishableKey =
@@ -115,7 +117,9 @@ export async function consumePendingShipment(
   }
 }
 
-export async function startServiceFeeCheckout(exchangeId: string): Promise<void> {
+export async function startServiceFeeCheckout(
+  exchangeId: string
+): Promise<{ waived: boolean }> {
   if (!isStripeConfigured) {
     throw new Error("Clé Stripe manquante dans .env (EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY).");
   }
@@ -125,7 +129,7 @@ export async function startServiceFeeCheckout(exchangeId: string): Promise<void>
 
   const data = await postStripeApi("/api/stripe/create-service-fee-session", { exchangeId });
   if (data?.waived) {
-    return;
+    return { waived: true };
   }
   if (!data?.url) {
     throw new Error("URL de paiement Stripe introuvable.");
@@ -139,6 +143,8 @@ export async function startServiceFeeCheckout(exchangeId: string): Promise<void>
   if (result.type === "cancel") {
     throw new Error("Paiement annulé.");
   }
+
+  return { waived: false };
 }
 
 export async function syncServiceFeeSession(sessionId: string): Promise<string> {

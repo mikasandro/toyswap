@@ -21,9 +21,6 @@ export function PaymentPayerNotice({
           {line}
         </Text>
       ))}
-      {breakdown.counterpartyExplanation ? (
-        <Text style={styles.counterparty}>{breakdown.counterpartyExplanation}</Text>
-      ) : null}
     </View>
   );
 }

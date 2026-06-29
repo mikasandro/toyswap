@@ -1,8 +1,17 @@
 import * as ImagePicker from "expo-image-picker";
 import { useCallback, useEffect, useState } from "react";
-import { Alert } from "react-native";
+import { InteractionManager } from "react-native";
+import { ensureMediaLibraryPermission } from "../lib/mediaLibraryPermission";
 import { removeProfileAvatar, uploadProfileAvatar } from "../services/profileService";
 import { useAuthStore } from "../stores/authStore";
+
+const PICKER_DELAY_MS = 300;
+
+function runAfterModalDismiss(action: () => void) {
+  InteractionManager.runAfterInteractions(() => {
+    setTimeout(action, PICKER_DELAY_MS);
+  });
+}
 
 interface UseProfileAvatarPickerOptions {
   initialAvatarUrl?: string;
@@ -18,10 +27,15 @@ export function useProfileAvatarPicker({
   const [avatarUrl, setAvatarUrl] = useState(initialAvatarUrl);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sourcePickerVisible, setSourcePickerVisible] = useState(false);
 
   useEffect(() => {
     setAvatarUrl(initialAvatarUrl);
   }, [initialAvatarUrl]);
+
+  const closeSourcePicker = useCallback(() => {
+    setSourcePickerVisible(false);
+  }, []);
 
   const uploadFromUri = useCallback(
     async (localUri: string) => {
@@ -46,8 +60,8 @@ export function useProfileAvatarPicker({
   );
 
   const pickFromLibrary = useCallback(async () => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== "granted") {
+    const { granted } = await ensureMediaLibraryPermission();
+    if (!granted) {
       setError("Autorisez l'accès aux photos pour choisir une image de profil.");
       return;
     }
@@ -98,41 +112,31 @@ export function useProfileAvatarPicker({
     }
   }, [refreshProfile, session?.user]);
 
+  const pickFromLibraryAfterDismiss = useCallback(() => {
+    closeSourcePicker();
+    runAfterModalDismiss(() => {
+      void pickFromLibrary();
+    });
+  }, [closeSourcePicker, pickFromLibrary]);
+
+  const pickFromCameraAfterDismiss = useCallback(() => {
+    closeSourcePicker();
+    runAfterModalDismiss(() => {
+      void pickFromCamera();
+    });
+  }, [closeSourcePicker, pickFromCamera]);
+
+  const removeAvatarAfterDismiss = useCallback(() => {
+    closeSourcePicker();
+    runAfterModalDismiss(() => {
+      void removeAvatar();
+    });
+  }, [closeSourcePicker, removeAvatar]);
+
   const handleAvatarPress = useCallback(() => {
     if (!session?.user || uploading) return;
-
-    const options: Array<{
-      text: string;
-      style?: "cancel" | "destructive";
-      onPress?: () => void;
-    }> = [
-      { text: "Galerie", onPress: () => void pickFromLibrary() },
-    ];
-
-    if (includeCamera) {
-      options.push({ text: "Appareil photo", onPress: () => void pickFromCamera() });
-    }
-
-    if (avatarUrl) {
-      options.push({
-        text: "Supprimer la photo",
-        style: "destructive",
-        onPress: () => void removeAvatar(),
-      });
-    }
-
-    options.push({ text: "Annuler", style: "cancel" });
-
-    Alert.alert("Photo de profil", "Choisissez une source", options);
-  }, [
-    avatarUrl,
-    includeCamera,
-    pickFromCamera,
-    pickFromLibrary,
-    removeAvatar,
-    session?.user,
-    uploading,
-  ]);
+    setSourcePickerVisible(true);
+  }, [session?.user, uploading]);
 
   return {
     avatarUrl,
@@ -141,5 +145,12 @@ export function useProfileAvatarPicker({
     setError,
     handleAvatarPress,
     pickFromLibrary,
+    sourcePickerVisible,
+    closeSourcePicker,
+    pickFromLibraryAfterDismiss,
+    pickFromCameraAfterDismiss,
+    removeAvatarAfterDismiss,
+    includeCamera,
+    hasAvatar: !!avatarUrl,
   };
 }

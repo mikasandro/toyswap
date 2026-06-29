@@ -10,6 +10,8 @@ import {
 } from "react-native";
 import { NearbyToyCard } from "../../src/components/ui/NearbyToyCard";
 import { ProfileAvatar } from "../../src/components/ui/ProfileAvatar";
+import { ProfileRatingBadge } from "../../src/components/ui/ProfileRatingBadge";
+import { UserReviewsSection } from "../../src/components/ui/UserReviewsSection";
 import { fetchUserPublishedListings } from "../../src/services/listingService";
 import { fetchPublicProfile } from "../../src/services/profileService";
 import { useAuthStore } from "../../src/stores/authStore";
@@ -82,6 +84,10 @@ export default function PublicProfileScreen() {
       <View style={styles.headerCard}>
         <ProfileAvatar avatarUrl={profile.avatarUrl} size={72} fallbackEmoji="🧑" />
         <Text style={styles.name}>{profile.displayName}</Text>
+        <ProfileRatingBadge
+          ratingAverage={profile.ratingAverage}
+          ratingCount={profile.ratingCount}
+        />
         {profile.city ? <Text style={styles.city}>📍 {profile.city}</Text> : null}
         <Text style={styles.points}>
           {profile.pointsTotal.toLocaleString("fr-FR")} points éco-responsables
@@ -113,6 +119,13 @@ export default function PublicProfileScreen() {
           ))}
         </View>
       )}
+
+      <UserReviewsSection
+        userId={userId!}
+        ratingAverage={profile.ratingAverage}
+        ratingCount={profile.ratingCount}
+        canReport={!!myUserId && userId !== myUserId}
+      />
 
       {myUserId && userId !== myUserId ? (
         <Pressable style={styles.backBtn} onPress={() => router.back()}>

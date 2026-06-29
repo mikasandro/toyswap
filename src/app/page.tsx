@@ -1,5 +1,6 @@
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { formatPriceEur, SUBSCRIPTION_PRICE_EUR } from "@/lib/pricing";
 
 const features = [
   {
@@ -250,7 +251,7 @@ export default function Home() {
                 <p className="mt-2 font-display text-4xl font-extrabold text-deep">
                   0 €
                 </p>
-                <p className="mt-1 text-sm text-deep/60">3 échanges/mois · frais 0,99 €/envoi</p>
+                <p className="mt-1 text-sm text-deep/60">3 échanges/mois · frais 0,50 €/envoi</p>
                 <ul className="mt-8 space-y-3 text-sm text-deep/70">
                   <li className="flex gap-2">
                     <span className="text-eco">✓</span> Inscription & profil
@@ -272,27 +273,30 @@ export default function Home() {
                   Populaire
                 </span>
                 <p className="text-sm font-semibold uppercase tracking-wider text-coral">
-                  Loopi Illimité
+                  Loopi Plus
                 </p>
                 <p className="mt-2 font-display text-4xl font-extrabold text-deep">
-                  3,90 €
+                  {formatPriceEur(SUBSCRIPTION_PRICE_EUR)}
                   <span className="text-lg font-semibold text-deep/50">/mois</span>
                 </p>
                 <p className="mt-1 text-sm text-deep/60">
-                  Échanges illimités · frais réduits à 0,50 €/envoi
+                  5 échanges par mois · 5 swipes Match par jour
                 </p>
                 <ul className="mt-8 space-y-3 text-sm text-deep/70">
                   <li className="flex gap-2">
                     <span className="text-eco">✓</span> Tout le plan gratuit
                   </li>
                   <li className="flex gap-2">
-                    <span className="text-eco">✓</span> Échanges illimités
+                    <span className="text-eco">✓</span> 5 demandes de don par mois
+                  </li>
+                  <li className="flex gap-2">
+                    <span className="text-eco">✓</span> 5 swipes Match par jour
                   </li>
                   <li className="flex gap-2">
                     <span className="text-eco">✓</span> Chat intégré & suivi colis
                   </li>
                   <li className="flex gap-2">
-                    <span className="text-eco">✓</span> Frais de service : 0,50 €/envoi
+                    <span className="text-eco">✓</span> Frais de service offerts (0 €)
                   </li>
                 </ul>
               </div>

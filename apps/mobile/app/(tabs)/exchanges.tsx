@@ -1,4 +1,4 @@
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -9,28 +9,31 @@ import {
   Text,
   View,
 } from "react-native";
+import { ListingPhotoImage } from "../../src/components/ui/ListingPhotoImage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fetchMyExchanges } from "../../src/services/exchangeService";
+import { fetchPendingReviews } from "../../src/services/reviewService";
 import { useAuthStore } from "../../src/stores/authStore";
 import { isSupabaseConfigured } from "../../src/lib/supabase";
 import { colors, onGradient, radius, shadows, spacing } from "../../src/theme/colors";
 import { text } from "../../src/theme/typography";
-import type { Exchange } from "@loopi/shared";
-
-const STATUS_EMOJI: Record<string, string> = {
-  requested: "📩",
-  accepted: "🤝",
-  awaiting_shipment: "📦",
-  shipped: "🚚",
-  received: "✅",
-};
+import { exchangeStatusLabel, type Exchange } from "@loopi/shared";
 
 function exchangeSummary(item: Exchange, userId: string): string {
   const otherTitle =
     userId === item.initiatorId
       ? item.recipientListingTitle
       : item.initiatorListingTitle ?? item.recipientListingTitle;
-  return otherTitle ?? (item.type === "don" ? "Demande de don" : "Proposition d'échange");
+  return otherTitle ?? "Demande de don";
+}
+
+function exchangePreviewPhoto(item: Exchange, userId: string): string | undefined {
+  if (item.type === "don") {
+    return item.initiatorListingPhotoUrl ?? item.recipientListingPhotoUrl;
+  }
+  return userId === item.initiatorId
+    ? item.recipientListingPhotoUrl ?? item.initiatorListingPhotoUrl
+    : item.initiatorListingPhotoUrl ?? item.recipientListingPhotoUrl;
 }
 
 export default function ExchangesScreen() {
@@ -40,18 +43,28 @@ export default function ExchangesScreen() {
   const userId = session?.user?.id;
 
   const [exchanges, setExchanges] = useState<Exchange[]>([]);
+  const [pendingReviewIds, setPendingReviewIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!userId) {
       setExchanges([]);
+      setLoadError(null);
       return;
     }
     try {
-      setExchanges(await fetchMyExchanges(userId));
-    } catch {
+      setLoadError(null);
+      const [items, pending] = await Promise.all([
+        fetchMyExchanges(userId),
+        fetchPendingReviews(userId),
+      ]);
+      setExchanges(items);
+      setPendingReviewIds(new Set(pending.map((p) => p.exchangeId)));
+    } catch (e) {
       setExchanges([]);
+      setLoadError(e instanceof Error ? e.message : "Impossible de charger les messages.");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -63,6 +76,12 @@ export default function ExchangesScreen() {
     void load();
   }, [load]);
 
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load])
+  );
+
   return (
     <ScrollView
       style={[styles.screen, { paddingTop: insets.top }]}
@@ -71,21 +90,21 @@ export default function ExchangesScreen() {
         <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load(); }} />
       }
     >
-      <Text style={styles.title}>💬 Messages</Text>
-      <Text style={styles.subtitle}>Tes échanges et conversations</Text>
+      <Text style={styles.title}>💬 Mes demandes</Text>
+      <Text style={styles.subtitle}>Mes demandes de dons</Text>
 
       {!isSupabaseConfigured ? (
         <View style={styles.emptyCard}>
           <Text style={styles.emoji}>🔌</Text>
           <Text style={text.h2}>Backend non connecté</Text>
-          <Text style={[text.body, styles.hint]}>Configurez Supabase pour voir vos échanges.</Text>
+          <Text style={[text.body, styles.hint]}>Configurez Supabase pour voir vos demandes.</Text>
         </View>
       ) : !userId ? (
         <View style={styles.emptyCard}>
           <Text style={styles.emoji}>👋</Text>
           <Text style={text.h2}>Connectez-vous</Text>
           <Text style={[text.body, styles.hint]}>
-            Vos conversations d&apos;échange apparaîtront ici.
+            Vos conversations de don apparaîtront ici.
           </Text>
           <Pressable style={styles.cta} onPress={() => router.push("/(auth)/login")}>
             <Text style={styles.ctaText}>Se connecter</Text>
@@ -93,37 +112,61 @@ export default function ExchangesScreen() {
         </View>
       ) : loading ? (
         <ActivityIndicator color={colors.coral} style={{ marginVertical: spacing.xl }} />
+      ) : loadError ? (
+        <View style={styles.emptyCard}>
+          <Text style={styles.emoji}>⚠️</Text>
+          <Text style={text.h2}>Erreur de chargement</Text>
+          <Text style={[text.body, styles.hint]}>{loadError}</Text>
+        </View>
       ) : exchanges.length === 0 ? (
         <View style={styles.emptyCard}>
           <Text style={styles.emoji}>🔄</Text>
           <Text style={text.h2}>Pas encore de messages</Text>
           <Text style={[text.body, styles.hint]}>
-            Quand tu lanceras un échange, la conversation apparaîtra ici !
+            Quand tu lanceras une demande de don, la conversation apparaîtra ici !
           </Text>
         </View>
       ) : (
-        exchanges.map((item) => (
-          <Pressable
-            key={item.id}
-            style={styles.exchangeCard}
-            onPress={() => router.push(`/exchange/${item.id}`)}
-          >
-            <Text style={styles.exchangeEmoji}>{STATUS_EMOJI[item.status] ?? "💬"}</Text>
-            <View style={styles.exchangeBody}>
-              <Text style={styles.exchangeTitle} numberOfLines={1}>
-                {exchangeSummary(item, userId)}
-              </Text>
-              <Text style={styles.exchangeMeta}>
-                {item.type === "don" ? "Don" : "Échange"} · {item.status}
-              </Text>
-            </View>
-            <Text style={styles.chevron}>›</Text>
-          </Pressable>
-        ))
+        exchanges.map((item) => {
+          const photoUrl = exchangePreviewPhoto(item, userId);
+          const statusLabel = exchangeStatusLabel(item.status);
+
+          return (
+            <Pressable
+              key={item.id}
+              style={styles.exchangeCard}
+              onPress={() => router.push(`/exchange/${item.id}`)}
+            >
+              {photoUrl ? (
+                <ListingPhotoImage
+                  uri={photoUrl}
+                  style={styles.exchangeThumb}
+                  backgroundColor="#F0F2F5"
+                />
+              ) : (
+                <View style={styles.exchangeThumbPlaceholder}>
+                  <Text style={styles.exchangeThumbPlaceholderText}>🧸</Text>
+                </View>
+              )}
+              <View style={styles.exchangeBody}>
+                <Text style={styles.exchangeTitle} numberOfLines={1}>
+                  {exchangeSummary(item, userId)}
+                </Text>
+                <Text style={styles.exchangeMeta}>
+                  Don · {statusLabel}
+                  {pendingReviewIds.has(item.id) ? " · ⭐ Noter" : ""}
+                </Text>
+              </View>
+              <Text style={styles.chevron}>›</Text>
+            </Pressable>
+          );
+        })
       )}
     </ScrollView>
   );
 }
+
+const THUMB_SIZE = 52;
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
@@ -157,9 +200,23 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
     ...shadows.soft,
   },
-  exchangeEmoji: { fontSize: 28, marginRight: spacing.sm },
+  exchangeThumb: {
+    width: THUMB_SIZE,
+    height: THUMB_SIZE,
+    marginRight: spacing.sm,
+  },
+  exchangeThumbPlaceholder: {
+    width: THUMB_SIZE,
+    height: THUMB_SIZE,
+    borderRadius: radius.md,
+    marginRight: spacing.sm,
+    backgroundColor: "#F0F2F5",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  exchangeThumbPlaceholderText: { fontSize: 24 },
   exchangeBody: { flex: 1 },
   exchangeTitle: { ...text.label, fontSize: 15 },
-  exchangeMeta: { ...text.caption, color: colors.slate, marginTop: 2, textTransform: "capitalize" },
+  exchangeMeta: { ...text.caption, color: colors.slate, marginTop: 2 },
   chevron: { fontSize: 22, color: colors.slateLight, marginLeft: spacing.sm },
 });

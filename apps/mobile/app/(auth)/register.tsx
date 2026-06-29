@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import { AuthBrandHeader } from "../../src/components/ui/AuthBrandHeader";
 import { AuthOAuthButtons } from "../../src/components/ui/AuthOAuthButtons";
+import { PasswordInput } from "../../src/components/ui/PasswordInput";
 import {
   EMPTY_SHIPPING_ADDRESS,
   ShippingAddressForm,
@@ -23,10 +24,11 @@ import { isSupabaseConfigured } from "../../src/lib/supabase";
 import { recordGdprConsent } from "../../src/services/authService";
 import { createShippingAddress } from "../../src/services/shippingService";
 import { useAuthStore } from "../../src/stores/authStore";
-import { SUBSCRIPTION_INTRO_PRICE_EUR, formatPriceEur } from "@loopi/shared";
+import { REFERRAL_SIGNUP_BONUS_SLOTS } from "@loopi/shared";
 import type { ShippingAddressInput } from "@loopi/shared";
 import {
   isAddressComplete,
+  redirectAfterAuthenticatedSession,
   saveOptionalAddressAndRefresh,
 } from "../../src/utils/postAuthRedirect";
 import { colors, radius, spacing } from "../../src/theme/colors";
@@ -40,6 +42,7 @@ export default function RegisterScreen() {
   const refreshProfile = useAuthStore((s) => s.refreshProfile);
   const loading = useAuthStore((s) => s.loading);
   const session = useAuthStore((s) => s.session);
+  const initialized = useAuthStore((s) => s.initialized);
 
   const isOAuthOnboarding = params.oauth === "1";
   const needsGdprConsent = params.needsGdpr === "1";
@@ -59,10 +62,16 @@ export default function RegisterScreen() {
   const [finishing, setFinishing] = useState(false);
 
   useEffect(() => {
+    if (!initialized) return;
     if (isOAuthOnboarding && !session?.user) {
       router.replace("/(auth)/login");
     }
-  }, [isOAuthOnboarding, session?.user, router]);
+  }, [initialized, isOAuthOnboarding, session?.user, router]);
+
+  useEffect(() => {
+    if (!initialized || !session?.user || isOAuthOnboarding) return;
+    void redirectAfterAuthenticatedSession(router, refreshProfile);
+  }, [initialized, session?.user, isOAuthOnboarding, router, refreshProfile]);
 
   useEffect(() => {
     if (step === 2 && displayName.trim()) {
@@ -233,6 +242,14 @@ export default function RegisterScreen() {
     );
   }
 
+  if (!initialized) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator color={colors.coral} size="large" />
+      </View>
+    );
+  }
+
   return (
     <KeyboardAvoidingView
       style={styles.flex}
@@ -284,21 +301,17 @@ export default function RegisterScreen() {
               value={email}
               onChangeText={setEmail}
             />
-            <TextInput
-              style={styles.input}
+            <PasswordInput
               placeholder="Mot de passe (8+ caractères)"
-              placeholderTextColor={colors.slate}
-              secureTextEntry
               value={password}
               onChangeText={setPassword}
+              autoComplete="password-new"
             />
-            <TextInput
-              style={styles.input}
+            <PasswordInput
               placeholder="Confirmer le mot de passe"
-              placeholderTextColor={colors.slate}
-              secureTextEntry
               value={confirmPassword}
               onChangeText={setConfirmPassword}
+              autoComplete="password-new"
             />
 
             <TextInput
@@ -310,7 +323,7 @@ export default function RegisterScreen() {
               onChangeText={setReferralCode}
             />
             <Text style={styles.referralHint}>
-              Avec un code parrain : 1er mois Premium à {formatPriceEur(SUBSCRIPTION_INTRO_PRICE_EUR)}.
+              Avec un code parrain : +{REFERRAL_SIGNUP_BONUS_SLOTS} don reçu offert à l&apos;inscription.
             </Text>
 
             {error ? <Text style={styles.error}>{error}</Text> : null}

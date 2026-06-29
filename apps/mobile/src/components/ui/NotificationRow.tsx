@@ -6,6 +6,7 @@ import { text } from "../../theme/typography";
 interface NotificationRowProps {
   notification: AppNotification;
   onPress: () => void;
+  onDelete?: () => void;
 }
 
 function formatWhen(iso: string): string {
@@ -20,37 +21,54 @@ function formatWhen(iso: string): string {
   return date.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
 }
 
-export function NotificationRow({ notification, onPress }: NotificationRowProps) {
+export function NotificationRow({ notification, onPress, onDelete }: NotificationRowProps) {
   const unread = !notification.readAt;
 
   return (
-    <Pressable
-      style={[styles.row, unread && styles.rowUnread]}
-      onPress={onPress}
-    >
-      <View style={styles.iconWrap}>
-        <Text style={styles.icon}>{unread ? "🔔" : "📬"}</Text>
-      </View>
-      <View style={styles.content}>
-        <Text style={[styles.title, unread && styles.titleUnread]}>{notification.title}</Text>
-        <Text style={styles.body} numberOfLines={2}>
-          {notification.body}
-        </Text>
-        <Text style={styles.time}>{formatWhen(notification.createdAt)}</Text>
-      </View>
-      {unread ? <View style={styles.dot} /> : null}
-    </Pressable>
+    <View style={[styles.row, unread && styles.rowUnread]}>
+      <Pressable style={styles.mainPressable} onPress={onPress}>
+        <View style={styles.iconWrap}>
+          <Text style={styles.icon}>{unread ? "🔔" : "📬"}</Text>
+        </View>
+        <View style={styles.content}>
+          <Text style={[styles.title, unread && styles.titleUnread]}>{notification.title}</Text>
+          <Text style={styles.body} numberOfLines={2}>
+            {notification.body}
+          </Text>
+          <Text style={styles.time}>{formatWhen(notification.createdAt)}</Text>
+        </View>
+        {unread ? <View style={styles.dot} /> : null}
+      </Pressable>
+      {onDelete ? (
+        <Pressable
+          style={styles.deleteBtn}
+          onPress={onDelete}
+          hitSlop={8}
+          accessibilityLabel="Supprimer la notification"
+          accessibilityRole="button"
+        >
+          <Text style={styles.deleteIcon}>🗑️</Text>
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
-    alignItems: "flex-start",
+    alignItems: "center",
     backgroundColor: colors.white,
     borderRadius: radius.lg,
-    padding: spacing.md,
+    paddingRight: spacing.sm,
     marginBottom: spacing.sm,
+    gap: spacing.xs,
+  },
+  mainPressable: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    padding: spacing.md,
     gap: spacing.sm,
   },
   rowUnread: {
@@ -94,4 +112,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.coral,
     marginTop: 6,
   },
+  deleteBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  deleteIcon: { fontSize: 16, opacity: 0.65 },
 });

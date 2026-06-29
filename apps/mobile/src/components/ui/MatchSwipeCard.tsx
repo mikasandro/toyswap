@@ -1,4 +1,4 @@
-import { formatListingRecommendedAge, type Listing } from "@loopi/shared";
+import { formatListingRecommendedAge, formatPriceEur, type Listing } from "@loopi/shared";
 import { Dimensions, Image, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { CATEGORY_LABELS, CATEGORY_STYLES, colors, radius, shadows, spacing } from "../../theme/colors";
@@ -34,9 +34,9 @@ export function MatchSwipeCard({ listing, compact = false }: MatchSwipeCardProps
         style={styles.gradient}
       />
 
-      {listing.isDonationOnly ? (
-        <View style={styles.donationBadge}>
-          <Text style={styles.donationText}>Don</Text>
+      {listing.originalValueEur != null ? (
+        <View style={styles.valueBadge}>
+          <Text style={styles.valueBadgeText}>~{formatPriceEur(listing.originalValueEur)}</Text>
         </View>
       ) : null}
 
@@ -86,6 +86,7 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     width: "100%",
     height: "100%",
+    borderRadius: radius.xl,
   },
   placeholder: {
     ...StyleSheet.absoluteFillObject,
@@ -100,17 +101,17 @@ const styles = StyleSheet.create({
     bottom: 0,
     height: "55%",
   },
-  donationBadge: {
+  valueBadge: {
     position: "absolute",
     top: 14,
     left: 14,
-    backgroundColor: colors.sunshine,
+    backgroundColor: "rgba(255, 255, 255, 0.92)",
     borderRadius: radius.pill,
     paddingHorizontal: 10,
     paddingVertical: 4,
     zIndex: 2,
   },
-  donationText: {
+  valueBadgeText: {
     fontFamily: text.label.fontFamily,
     fontSize: 11,
     color: colors.deep,

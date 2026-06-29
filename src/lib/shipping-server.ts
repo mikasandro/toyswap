@@ -8,6 +8,7 @@ import {
 import {
   hasDonReceiverPaidFees,
   hasUserPaidServiceFee,
+  getLabelShipmentUserId,
 } from "../../packages/shared/src/exchange-participants";
 import type { CarrierAddress, CreateLabelRequest, ShippingQuoteRequest } from "./carrier";
 import { createShippingLabel, fetchShippingQuote } from "./carrier";
@@ -502,11 +503,14 @@ type ExchangeRow = {
   delivery_method: string | null;
 };
 
-async function loadUserDefaultAddress(
+async function loadParticipantDefaultAddress(
   supabase: SupabaseClient,
-  userId: string
+  admin: SupabaseClient,
+  userId: string,
+  actingUserId: string
 ): Promise<ShippingAddressRow> {
-  const { data: fromRow } = await supabase
+  const client = userId === actingUserId ? supabase : admin;
+  const { data: fromRow } = await client
     .from("shipping_addresses")
     .select("*")
     .eq("user_id", userId)
@@ -514,7 +518,11 @@ async function loadUserDefaultAddress(
     .maybeSingle();
 
   if (!fromRow) {
-    throw new Error("Enregistrez votre adresse d'expédition avant le devis.");
+    throw new Error(
+      userId === actingUserId
+        ? "Enregistrez votre adresse d'expédition avant le devis."
+        : "Votre correspondant doit compléter son adresse d'expédition avant le devis."
+    );
   }
   return fromRow as ShippingAddressRow;
 }
@@ -549,8 +557,8 @@ function resolveShippingParties(
       : exchange.initiator_id;
 
   return {
-    fromUserId: actingUserId,
-    toUserId: otherUserId,
+    fromUserId: otherUserId,
+    toUserId: actingUserId,
     shipmentOwnerUserId: actingUserId,
     role,
   };
@@ -573,7 +581,12 @@ export async function quoteExchangeShippingForCarrier(
   }
 
   const parties = resolveShippingParties(exchange, actingUserId);
-  const fromRow = await loadUserDefaultAddress(supabase, parties.fromUserId);
+  const fromRow = await loadParticipantDefaultAddress(
+    supabase,
+    admin,
+    parties.fromUserId,
+    actingUserId
+  );
 
   const to = await resolveCounterpartyAddress(admin, exchange, parties.fromUserId);
 
@@ -619,7 +632,7 @@ export async function quoteExchangeShippingForCarrier(
   return { quote, shipment: shipment as ExchangeShipmentRow, carrier };
 }
 
-export const PAYMENT_SHIPPING_OPTIONS: DeliveryMethod[] = ["mondial_relay", "colissimo"];
+export const PAYMENT_SHIPPING_OPTIONS: DeliveryMethod[] = ["mondial_relay"];
 
 export async function quoteExchangeShippingOptions(
   supabase: SupabaseClient,
@@ -761,16 +774,17 @@ export async function createExchangeShippingLabel(
       recipientReceivedAt: undefined,
     };
 
+    const shipmentPayerUserId = getLabelShipmentUserId(mapped, userId);
     const feesPaid =
       exchange.type === "don"
         ? hasDonReceiverPaidFees(mapped)
-        : hasUserPaidServiceFee(mapped, userId);
+        : hasUserPaidServiceFee(mapped, shipmentPayerUserId);
 
     if (!feesPaid) {
       throw new Error(
         exchange.type === "don"
           ? "Le receveur doit régler les frais avant de générer un bordereau."
-          : "Réglez vos frais de service avant de générer un bordereau."
+          : "Votre correspondant doit régler les frais de livraison avant de générer un bordereau."
       );
     }
   }
@@ -783,8 +797,12 @@ export async function createExchangeShippingLabel(
     throw new Error("Pas de bordereau pour la remise en main propre.");
   }
 
-  const shipmentOwnerUserId =
-    exchange.type === "don" ? exchange.initiator_id : userId;
+  const mappedForShipment = {
+    type: exchange.type as "swap" | "don",
+    initiatorId: exchange.initiator_id,
+    recipientId: exchange.recipient_id,
+  };
+  const shipmentOwnerUserId = getLabelShipmentUserId(mappedForShipment, userId);
 
   const { data: shipmentRow } = await supabase
     .from("exchange_shipments")
@@ -797,8 +815,7 @@ export async function createExchangeShippingLabel(
     throw new Error("Demandez d'abord un devis port.");
   }
 
-  const shipperUserId =
-    exchange.type === "don" ? exchange.recipient_id : userId;
+  const shipperUserId = userId;
 
   const { data: fromRow } = await supabase
     .from("shipping_addresses")
@@ -809,14 +826,11 @@ export async function createExchangeShippingLabel(
 
   if (!fromRow) throw new Error("Adresse d'expédition manquante.");
 
-  const to =
-    exchange.type === "don"
-      ? await resolveCounterpartyAddress(
-          admin,
-          { initiator_id: exchange.initiator_id, recipient_id: exchange.recipient_id },
-          shipperUserId
-        )
-      : await resolveCounterpartyAddress(admin, exchange, userId);
+  const to = await resolveCounterpartyAddress(
+    admin,
+    { initiator_id: exchange.initiator_id, recipient_id: exchange.recipient_id },
+    shipperUserId
+  );
   const labelInput: CreateLabelRequest = {
     carrier,
     weightG: shipmentRow.weight_g ?? DEFAULT_TOY_WEIGHT_G,
@@ -841,7 +855,7 @@ export async function createExchangeShippingLabel(
   if (uploadError) throw new Error(uploadError.message);
 
   const now = new Date().toISOString();
-  await supabase
+  await admin
     .from("exchange_shipments")
     .update({
       status: "label_created",
@@ -854,33 +868,14 @@ export async function createExchangeShippingLabel(
 
   const trackingField =
     role === "initiator" ? "initiator_tracking_number" : "recipient_tracking_number";
-  const shippedField =
-    role === "initiator" ? "initiator_shipped_at" : "recipient_shipped_at";
 
   const exchangeUpdates: Record<string, string | null> = {
     updated_at: now,
     [trackingField]: label.trackingNumber,
-    [shippedField]: now,
   };
 
   if (exchange.type === "don") {
     exchangeUpdates.tracking_number = label.trackingNumber;
-    exchangeUpdates.shipped_at = now;
-    exchangeUpdates.status = "shipped";
-  } else {
-    const { data: current } = await admin
-      .from("exchanges")
-      .select("initiator_shipped_at, recipient_shipped_at")
-      .eq("id", exchangeId)
-      .single();
-    const initiatorShipped =
-      role === "initiator" || !!current?.initiator_shipped_at;
-    const recipientShipped =
-      role === "recipient" || !!current?.recipient_shipped_at;
-    if (initiatorShipped && recipientShipped) {
-      exchangeUpdates.status = "shipped";
-      exchangeUpdates.shipped_at = now;
-    }
   }
 
   await admin.from("exchanges").update(exchangeUpdates).eq("id", exchangeId);

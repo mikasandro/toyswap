@@ -35,11 +35,11 @@ export function ServiceFeeNotice({
         <Text style={styles.hint}>
           {donReceiverPays
             ? handDelivery
-              ? "En mode don, le receveur règle les frais de service avant la remise en main propre."
-              : "En mode don, le receveur règle les frais de port et de service avant l'expédition."
+              ? "En mode don, le receveur ne paie rien en remise en main propre."
+              : "En mode don, le receveur règle les frais de livraison avant l'expédition."
             : handDelivery
               ? "Chaque participant règle ses frais avant la remise. Convenez du lieu via le chat."
-              : "Chaque participant règle ses propres frais avant d'expédier son colis. Loopi Illimité : tarifs réduits."}
+              : "Chaque participant règle la livraison du jouet qu'il reçoit. Loopi Plus : frais de service offerts."}
         </Text>
       ) : null}
     </View>

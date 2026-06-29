@@ -17,6 +17,7 @@ import { AppSplashOverlay } from "../src/components/ui/AppSplashOverlay";
 import { InAppAlertProvider } from "../src/components/InAppAlertProvider";
 import { PremiumUpsellProvider } from "../src/contexts/PremiumUpsellContext";
 import { useAuthStore } from "../src/stores/authStore";
+import { setupSupabaseAuthAutoRefresh } from "../src/lib/supabase";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -34,6 +35,10 @@ export default function RootLayout() {
   useEffect(() => {
     return init();
   }, [init]);
+
+  useEffect(() => {
+    return setupSupabaseAuthAutoRefresh();
+  }, []);
 
   useEffect(() => {
     let cancelled = false;

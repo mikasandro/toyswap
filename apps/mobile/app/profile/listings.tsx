@@ -3,7 +3,6 @@ import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,6 +11,7 @@ import {
 } from "react-native";
 import { deleteMyListing, fetchMyListings } from "../../src/services/listingService";
 import { useAuthStore } from "../../src/stores/authStore";
+import { ListingPhotoImage } from "../../src/components/ui/ListingPhotoImage";
 import {
   CATEGORY_LABELS,
   CATEGORY_STYLES,
@@ -42,15 +42,15 @@ function MyListingCard({
   return (
     <View style={styles.card}>
       <Pressable style={styles.cardBody} onPress={onPress}>
-        <View style={styles.thumb}>
-          {photoUri ? (
-            <Image source={{ uri: photoUri }} style={styles.thumbImage} />
-          ) : (
+        <ListingPhotoImage
+          uri={photoUri}
+          style={styles.thumb}
+          placeholder={
             <View style={[styles.placeholder, { backgroundColor: catStyle.bg }]}>
               <Text style={styles.thumbEmoji}>{catStyle.emoji}</Text>
             </View>
-          )}
-        </View>
+          }
+        />
         <View style={styles.cardText}>
           <View style={styles.badge}>
             <Text style={styles.badgeText}>
@@ -62,7 +62,6 @@ function MyListingCard({
           </Text>
           <Text style={styles.cardMeta}>
             {formatListingAgeAndLocation(listing)}
-            {listing.isDonationOnly ? " · Don" : " · Échange"}
           </Text>
         </View>
       </Pressable>
@@ -274,12 +273,10 @@ const styles = StyleSheet.create({
   thumb: {
     width: 80,
     height: 80,
-    borderRadius: radius.md,
-    overflow: "hidden",
   },
-  thumbImage: { width: "100%", height: "100%" },
   placeholder: {
     flex: 1,
+    alignSelf: "stretch",
     alignItems: "center",
     justifyContent: "center",
   },

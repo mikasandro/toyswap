@@ -10,7 +10,7 @@ import {
 } from "@/lib/referral-subscription";
 import { buildSubscriptionCheckoutOptions } from "@/lib/stripe-subscription-offer";
 import { getStripeCheckoutBranding } from "@/lib/stripe-branding";
-import { getStripe, getSupabaseAdmin, getSupabaseUserClient } from "@/lib/stripe-server";
+import { getStripe, getSupabaseUserClient, resolveStripeCustomerId } from "@/lib/stripe-server";
 
 export function OPTIONS() {
   return corsOptions();
@@ -49,18 +49,11 @@ export async function POST(request: Request) {
       return withCors(NextResponse.json({ error: "Vous êtes déjà abonné." }, { status: 400 }));
     }
 
-    let customerId = profile?.stripe_customer_id as string | null;
-    if (!customerId) {
-      const customer = await getStripe().customers.create({
-        email: profile?.email ?? user.email ?? undefined,
-        metadata: { supabase_user_id: user.id },
-      });
-      customerId = customer.id;
-      await getSupabaseAdmin()
-        .from("profiles")
-        .update({ stripe_customer_id: customerId })
-        .eq("id", user.id);
-    }
+    const customerId = await resolveStripeCustomerId(
+      user.id,
+      profile?.email ?? user.email ?? undefined,
+      (profile?.stripe_customer_id as string | null) ?? null
+    );
 
     const priceId = process.env.STRIPE_PRICE_ID;
     const stripe = getStripe();
@@ -90,7 +83,7 @@ export async function POST(request: Request) {
                 recurring: { interval: "month" },
                 product_data: {
                   name: SUBSCRIPTION_NAME,
-                  description: "Échanges illimités · frais de service réduits à 0,50 €/envoi",
+                  description: "Échanges illimités · frais de service offerts",
                 },              },
               quantity: 1,
             },

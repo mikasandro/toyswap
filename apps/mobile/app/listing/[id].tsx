@@ -15,12 +15,18 @@ import {
 import { fetchListingById, deleteMyListing } from "../../src/services/listingService";
 import { fetchListingExchangeState } from "../../src/services/exchangeService";
 import { ReportListingModal } from "../../src/components/ui/ReportListingModal";
+import { ListingPhotoImage } from "../../src/components/ui/ListingPhotoImage";
+import { ProfileRatingBadge } from "../../src/components/ui/ProfileRatingBadge";
 import { reportListing, type ReportReason } from "../../src/services/moderationService";
 import { useAuthStore } from "../../src/stores/authStore";
 import { isSupabaseConfigured } from "../../src/lib/supabase";
 import {
   formatListingAgeAndLocation,
+  formatPriceEur,
+  getDonationItemLabel,
+  INDICATIVE_MONDIAL_RELAY_EUR,
 } from "@loopi/shared";
+import { DonationValueBannerFromParams } from "../../src/components/ui/DonationValueBanner";
 import { CATEGORY_LABELS, getConditionOptions, colors, radius, spacing } from "../../src/theme/colors";
 import { text } from "../../src/theme/typography";
 import type { Listing } from "@loopi/shared";
@@ -201,10 +207,10 @@ export default function ListingDetailScreen() {
                   { width: slideWidth, height: photoHeights[index] ?? 220 },
                 ]}
               >
-                <Image
-                  source={{ uri: photo }}
+                <ListingPhotoImage
+                  uri={photo}
                   style={styles.photoNatural}
-                  resizeMode="contain"
+                  backgroundColor="#F4F6F8"
                 />
               </Pressable>
             ) : (
@@ -233,9 +239,11 @@ export default function ListingDetailScreen() {
         >
           {conditionDisplay.emoji} {conditionDisplay.label}
         </Text>
-        <Text style={styles.badge} numberOfLines={1} ellipsizeMode="tail">
-          {listing.isDonationOnly ? "🎁 Don" : "🔄 Échange"}
-        </Text>
+        {listing.originalValueEur != null ? (
+          <Text style={[styles.badge, styles.badgeValue]} numberOfLines={1} ellipsizeMode="tail">
+            ~{formatPriceEur(listing.originalValueEur)}
+          </Text>
+        ) : null}
         {hasAcceptedExchange ? (
           <Text style={[styles.badge, styles.badgeReserved]} numberOfLines={1} ellipsizeMode="tail">
             {LISTING_STATUS_LABELS.reserved}
@@ -257,20 +265,40 @@ export default function ListingDetailScreen() {
         </Text>
       </View>
 
-      <View style={styles.ownerCard}>
+      <Pressable
+        style={styles.ownerCard}
+        onPress={() => router.push(`/profile/${listing.ownerId}`)}
+        disabled={isOwnListing}
+      >
         <Text style={styles.ownerAvatar}>👤</Text>
         <View style={styles.ownerInfo}>
           <Text style={styles.ownerName} numberOfLines={1} ellipsizeMode="tail">
             {listing.owner?.displayName ?? "Parent"}
           </Text>
+          <ProfileRatingBadge
+            ratingAverage={listing.owner?.ratingAverage}
+            ratingCount={listing.owner?.ratingCount}
+            compact
+          />
           <Text style={styles.ownerCity} numberOfLines={1} ellipsizeMode="tail">
             {listing.owner?.city ?? "France"}
           </Text>
         </View>
-      </View>
+        {!isOwnListing ? <Text style={styles.ownerChevron}>›</Text> : null}
+      </Pressable>
 
       <Text style={styles.sectionTitle}>Description</Text>
       <Text style={styles.description}>{listing.description}</Text>
+
+      {!isOwnListing && !isUnavailable && listing.originalValueEur != null ? (
+        <DonationValueBannerFromParams
+          originalValueEur={listing.originalValueEur}
+          shippingEur={INDICATIVE_MONDIAL_RELAY_EUR}
+          handDelivery={false}
+          shippingIsEstimate
+          itemLabel={getDonationItemLabel(listing.category)}
+        />
+      ) : null}
 
       {isOwnListing && pendingCount > 0 && !hasAcceptedExchange ? (
         <View style={styles.pendingBanner}>
@@ -331,7 +359,7 @@ export default function ListingDetailScreen() {
               onPress={handleExchangePress}
             >
               <Text style={styles.ctaText}>
-                {listing.isDonationOnly ? "Demander ce don" : "Proposer un échange"}
+                Demander ce don
               </Text>
             </Pressable>
           )}
@@ -404,9 +432,6 @@ const styles = StyleSheet.create({
   carousel: { marginHorizontal: -spacing.md, marginBottom: spacing.md },
   photoSlide: { paddingHorizontal: 0 },
   photoFrame: {
-    borderRadius: radius.md,
-    backgroundColor: "#F4F6F8",
-    overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -452,6 +477,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   badgeReserved: { backgroundColor: colors.blushMuted, color: colors.coral },
+  badgeValue: { backgroundColor: colors.sunshineMuted, color: colors.deep },
   badgePending: { backgroundColor: colors.mintMuted, color: colors.deep },
   titleBlock: {
     alignSelf: "stretch",
@@ -482,6 +508,7 @@ const styles = StyleSheet.create({
   ownerInfo: { flex: 1, minWidth: 0 },
   ownerName: { fontWeight: "700", fontSize: 16 },
   ownerCity: { color: colors.slate, marginTop: 2 },
+  ownerChevron: { fontSize: 22, color: colors.slate, fontWeight: "300" },
   sectionTitle: { fontWeight: "800", fontSize: 16, marginTop: spacing.lg, marginBottom: spacing.sm },
   description: { color: colors.deep, lineHeight: 22 },
   cta: {

@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AdminUserMessageModal } from "../../../src/components/ui/AdminUserMessageModal";
+import { ListingPhotoImage } from "../../../src/components/ui/ListingPhotoImage";
 import {
   adminDeleteListing,
   adminDeleteUserAccount,
@@ -243,6 +244,24 @@ export default function AdminReportDetailScreen() {
           {report.listingOwnerName ? (
             <Text style={styles.metaLine}>Auteur : {report.listingOwnerName}</Text>
           ) : null}
+          {report.listingPhotos && report.listingPhotos.length > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.photoRow}
+              contentContainerStyle={styles.photoRowContent}
+            >
+              {report.listingPhotos.map((uri) => (
+                <ListingPhotoImage
+                  key={uri}
+                  uri={uri}
+                  style={styles.photoThumb}
+                  borderRadius={radius.sm}
+                  backgroundColor={pastel.lavender}
+                />
+              ))}
+            </ScrollView>
+          ) : null}
           <Pressable
             style={styles.linkBtn}
             onPress={() => router.push(`/listing/${report.listingId}`)}
@@ -362,6 +381,14 @@ const styles = StyleSheet.create({
     ...text.h3,
     color: colors.deep,
     marginBottom: spacing.xs,
+  },
+  photoRow: { marginTop: spacing.sm },
+  photoRowContent: { gap: spacing.sm },
+  photoThumb: {
+    width: 96,
+    height: 96,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
   },
   linkBtn: { marginTop: spacing.sm },
   linkBtnText: {

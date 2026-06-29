@@ -35,7 +35,7 @@ async function upsertSubscription(
       user_id: userId,
       stripe_subscription_id: subscription.id,
       status,
-      price_eur: 3.9,
+      price_eur: 2.99,
       current_period_start: new Date(subscription.current_period_start * 1000).toISOString(),
       current_period_end: new Date(subscription.current_period_end * 1000).toISOString(),
       cancel_at_period_end: subscription.cancel_at_period_end,

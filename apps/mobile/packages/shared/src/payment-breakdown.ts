@@ -1,28 +1,11 @@
-import { getServiceFeeEurForProfile } from "./pricing";
-import {
-  formatPriceEur,
-  isPremiumProfile,
-  type Profile,
-} from "./types";
-
-type PayerProfile = Pick<
-  Profile,
-  | "subscriptionStatus"
-  | "premiumGraceUntil"
-  | "referralPremiumUntil"
-  | "leaderboardPremiumUntil"
->;
+import { formatPriceEur } from "./types";
 
 export interface PaymentBreakdownParams {
-  exchangeType: "swap" | "don";
   payerUserId: string;
   initiatorId: string;
-  recipientId: string;
-  payerProfile: PayerProfile | null | undefined;
-  otherPartyProfile?: PayerProfile | null;
-  bundleItemCount?: number;
   shippingCostCents?: number;
   handDelivery?: boolean;
+  originalValueEur?: number | null;
 }
 
 export interface PaymentBreakdown {
@@ -32,8 +15,6 @@ export interface PaymentBreakdown {
   totalEur: number;
   payerRoleLabel: string;
   explanationLines: string[];
-  counterpartyExplanation?: string;
-  isPremiumPayer: boolean;
   isDon: boolean;
   handDelivery: boolean;
 }
@@ -47,86 +28,39 @@ function roundEur(amount: number): number {
 }
 
 export function computePaymentBreakdown(params: PaymentBreakdownParams): PaymentBreakdown {
-  const {
-    exchangeType,
-    payerUserId,
-    initiatorId,
-    recipientId,
-    payerProfile,
-    otherPartyProfile,
-    bundleItemCount = 1,
-    shippingCostCents = 0,
-    handDelivery = false,
-  } = params;
+  const { shippingCostCents = 0, handDelivery = false, originalValueEur } = params;
 
-  const isDon = exchangeType === "don";
-  const isInitiator = payerUserId === initiatorId;
-  const isPremiumPayer = isPremiumProfile(payerProfile);
-  const serviceFeeEur = getServiceFeeEurForProfile(bundleItemCount, payerProfile);
+  const serviceFeeEur = 0;
   const shippingFeeEur = handDelivery ? 0 : centsToEur(shippingCostCents);
+  const itemValueEur = originalValueEur != null && originalValueEur > 0 ? originalValueEur : 0;
   const totalEur = roundEur(serviceFeeEur + shippingFeeEur);
 
   const explanationLines: string[] = [];
-  let counterpartyExplanation: string | undefined;
-  let payerRoleLabel: string;
 
-  if (isDon) {
-    payerRoleLabel = "Vous recevez ce don";
-    if (handDelivery) {
-      explanationLines.push(
-        "En mode don, vous réglez les frais de service avant la remise en main propre."
-      );
-      explanationLines.push("Le donateur ne paie rien.");
-    } else {
-      explanationLines.push(
-        "En mode don, vous réglez les frais de service et la livraison avant l'expédition."
-      );
-      explanationLines.push("Le donateur expédie le colis sans rien payer.");
-    }
+  if (handDelivery) {
+    explanationLines.push(
+      "Remise en main propre : aucun frais de livraison. Convenez du lieu via le chat."
+    );
+    explanationLines.push("Le donateur ne paie rien.");
   } else {
-    payerRoleLabel = isInitiator ? "Votre envoi" : "Votre envoi";
-    if (handDelivery) {
-      explanationLines.push(
-        "Chaque participant règle ses frais avant la remise. Convenez du lieu via le chat."
-      );
-    } else {
-      explanationLines.push(
-        "Vous réglez vos frais de service et la livraison de votre colis."
-      );
-    }
-
-    const otherPremium = isPremiumProfile(otherPartyProfile);
-    const otherFree = otherPartyProfile && !otherPremium;
-
-    if (isPremiumPayer && otherFree) {
-      counterpartyExplanation =
-        "Votre correspondant (Gratuit) paiera la livraison et 0,50 € de frais de service.";
-      explanationLines.push("Vous payez uniquement la livraison (Premium : frais de service offerts).");
-    } else if (!isPremiumPayer && otherPremium) {
-      counterpartyExplanation =
-        "Votre correspondant (Premium) paiera uniquement la livraison.";
-      explanationLines.push("Vous payez la livraison et 0,50 € de frais de service Loopi.");
-    } else if (isPremiumPayer && otherPremium) {
-      explanationLines.push("Loopi Illimité : frais de service offerts pour les deux participants.");
-    } else {
-      explanationLines.push("Chaque participant paie ses propres frais selon son abonnement.");
-    }
+    explanationLines.push(
+      "Vous réglez les frais de livraison Mondial Relay avant l'expédition du don."
+    );
+    explanationLines.push("Le donateur expédie le colis sans rien payer.");
   }
 
-  if (isPremiumPayer && serviceFeeEur === 0 && !isDon) {
-    explanationLines.push(`Frais de service : ${formatPriceEur(0)} (inclus Premium).`);
+  if (totalEur === 0) {
+    explanationLines.push(`Total : ${formatPriceEur(0)}`);
   }
 
   return {
-    itemValueEur: 0,
+    itemValueEur,
     serviceFeeEur,
     shippingFeeEur,
     totalEur,
-    payerRoleLabel,
+    payerRoleLabel: "Vous recevez ce don",
     explanationLines,
-    counterpartyExplanation,
-    isPremiumPayer,
-    isDon,
+    isDon: true,
     handDelivery,
   };
 }

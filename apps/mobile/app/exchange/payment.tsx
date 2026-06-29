@@ -17,8 +17,11 @@ import {
   type ShippingOptionQuote,
 } from "../../src/components/ui/PaymentDeliveryOptions";
 import { PaymentPayerNotice } from "../../src/components/ui/PaymentPayerNotice";
+import { ExchangeCleanlinessNotice } from "../../src/components/ui/ExchangeCleanlinessNotice";
 import { PaymentSummaryCard } from "../../src/components/ui/PaymentSummaryCard";
+import { DonationValueBannerFromParams } from "../../src/components/ui/DonationValueBanner";
 import { fetchExchangeById } from "../../src/services/exchangeService";
+import { fetchListingById } from "../../src/services/listingService";
 import {
   fetchMyDefaultShippingAddress,
   fetchMyExchangeShipment,
@@ -31,18 +34,18 @@ import {
   startServiceFeeCheckout,
 } from "../../src/services/stripeService";
 import { useAuthStore } from "../../src/stores/authStore";
-import { isSupabaseConfigured, supabase } from "../../src/lib/supabase";
+import { isSupabaseConfigured } from "../../src/lib/supabase";
 import {
   canPayServiceFeeForUser,
   computePaymentBreakdown,
   formatPriceEur,
   getCheckoutShipmentUserId,
+  getDonationItemLabel,
   hasUserPaidServiceFee,
   isHandDelivery,
-  isPremiumProfile,
   type DeliveryMethod,
   type Exchange,
-  type Profile,
+  type Listing,
   type ShippingAddressInput,
 } from "@loopi/shared";
 import { colors, radius, spacing } from "../../src/theme/colors";
@@ -59,35 +62,6 @@ const EMPTY_ADDRESS: ShippingAddressInput = {
   countryCode: "FR",
 };
 
-type CounterpartyProfile = Pick<
-  Profile,
-  | "subscriptionStatus"
-  | "premiumGraceUntil"
-  | "referralPremiumUntil"
-  | "leaderboardPremiumUntil"
->;
-
-async function fetchCounterpartyProfile(
-  userId: string
-): Promise<CounterpartyProfile | null> {
-  if (!supabase) return null;
-  const { data } = await supabase
-    .from("profiles")
-    .select(
-      "subscription_status, premium_grace_until, referral_premium_until, leaderboard_premium_until"
-    )
-    .eq("id", userId)
-    .maybeSingle();
-
-  if (!data) return null;
-  return {
-    subscriptionStatus: data.subscription_status,
-    premiumGraceUntil: data.premium_grace_until,
-    referralPremiumUntil: data.referral_premium_until,
-    leaderboardPremiumUntil: data.leaderboard_premium_until,
-  };
-}
-
 function isAddressComplete(input: ShippingAddressInput): boolean {
   return (
     input.fullName.trim().length > 0 &&
@@ -103,11 +77,9 @@ export default function ExchangePaymentScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const session = useAuthStore((s) => s.session);
-  const profile = useAuthStore((s) => s.profile);
   const userId = session?.user?.id;
 
   const [exchange, setExchange] = useState<Exchange | null>(null);
-  const [otherProfile, setOtherProfile] = useState<CounterpartyProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [acting, setActing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -120,6 +92,7 @@ export default function ExchangePaymentScreen() {
   const [selectedCarrier, setSelectedCarrier] = useState<DeliveryMethod | null>(null);
   const [selectedShippingCents, setSelectedShippingCents] = useState(0);
   const [quotesLoading, setQuotesLoading] = useState(false);
+  const [donationListing, setDonationListing] = useState<Listing | null>(null);
 
   const handDelivery = exchange ? isHandDelivery(exchange.deliveryMethod) : false;
 
@@ -150,9 +123,13 @@ export default function ExchangePaymentScreen() {
       }
 
       setExchange(data);
-      const otherId =
-        data.initiatorId === userId ? data.recipientId : data.initiatorId;
-      setOtherProfile(await fetchCounterpartyProfile(otherId));
+
+      if (data.recipientListingId) {
+        const listing = await fetchListingById(data.recipientListingId);
+        setDonationListing(listing);
+      } else {
+        setDonationListing(null);
+      }
 
       const address = await fetchMyDefaultShippingAddress();
       setSavedAddress(address);
@@ -247,17 +224,13 @@ export default function ExchangePaymentScreen() {
   const breakdown = useMemo(() => {
     if (!exchange || !userId) return null;
     return computePaymentBreakdown({
-      exchangeType: exchange.type,
       payerUserId: userId,
       initiatorId: exchange.initiatorId,
-      recipientId: exchange.recipientId,
-      payerProfile: profile,
-      otherPartyProfile: otherProfile,
-      bundleItemCount: exchange.bundleItemCount ?? 1,
       shippingCostCents: selectedShippingCents,
       handDelivery,
+      originalValueEur: donationListing?.originalValueEur,
     });
-  }, [exchange, userId, profile, otherProfile, selectedShippingCents, handDelivery]);
+  }, [exchange, userId, selectedShippingCents, handDelivery, donationListing?.originalValueEur]);
 
   const canPay =
     breakdown &&
@@ -277,8 +250,10 @@ export default function ExchangePaymentScreen() {
       if (!isStripeConfigured && !isServiceFeeBypassedForTesting) {
         throw new Error("Stripe non configuré — impossible de régler les frais.");
       }
-      await startServiceFeeCheckout(exchange.id);
-      router.replace(`/exchange/${exchange.id}`);
+      const { waived } = await startServiceFeeCheckout(exchange.id);
+      if (waived) {
+        router.replace(`/exchange/${exchange.id}`);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Paiement impossible");
     } finally {
@@ -302,12 +277,8 @@ export default function ExchangePaymentScreen() {
     );
   }
 
-  const exchangeTypeLabel =
-    exchange.type === "don"
-      ? "🎁 Don"
-      : `🔄 Échange${isPremiumProfile(profile) ? " · Premium" : " · Gratuit"}`;
-  const itemLabel =
-    exchange.type === "don" ? "Valeur du don" : "Valeur de l'échange";
+  const exchangeTypeLabel = "🎁 Don";
+  const itemLabel = "Valeur du don";
   const payLabel =
     breakdown.totalEur === 0
       ? "Confirmer"
@@ -344,6 +315,16 @@ export default function ExchangePaymentScreen() {
           </>
         ) : null}
 
+        {donationListing?.originalValueEur != null &&
+        (handDelivery || selectedShippingCents > 0) ? (
+          <DonationValueBannerFromParams
+            originalValueEur={donationListing.originalValueEur}
+            shippingEur={selectedShippingCents / 100}
+            handDelivery={handDelivery}
+            itemLabel={getDonationItemLabel(donationListing.category)}
+          />
+        ) : null}
+
         <PaymentSummaryCard breakdown={breakdown} itemLabel={itemLabel} />
 
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
@@ -354,6 +335,7 @@ export default function ExchangePaymentScreen() {
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md }]}>
+        {exchange.type !== "don" ? <ExchangeCleanlinessNotice compact /> : null}
         <View style={styles.footerTotal}>
           <Text style={styles.footerLabel}>Total à payer</Text>
           <Text style={styles.footerAmount}>{formatPriceEur(breakdown.totalEur)}</Text>

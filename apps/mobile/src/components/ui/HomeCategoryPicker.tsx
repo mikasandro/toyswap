@@ -21,21 +21,11 @@ type GroupKey = (typeof CATEGORY_GROUPS)[number]["key"];
 
 export type ExpandedGroupKey = GroupKey;
 
-export type ExchangeFilter = "all" | "swap" | "don";
-
 const GENDER_FILTER_OPTIONS = ["girl", "boy"] as const satisfies readonly ListingGender[];
-
-const EXCHANGE_FILTER_OPTIONS: { key: ExchangeFilter; label: string }[] = [
-  { key: "all", label: "Tout" },
-  { key: "swap", label: "Échange" },
-  { key: "don", label: "Don" },
-];
 
 interface HomeCategoryPickerProps {
   selected?: ToyCategory;
   onSelect: (category: ToyCategory | undefined) => void;
-  exchangeFilter: ExchangeFilter;
-  onExchangeFilterChange: (filter: ExchangeFilter) => void;
   genderFilters: ListingGender[];
   onGenderFiltersChange: (genders: ListingGender[]) => void;
   onExpandedGroupChange?: (group: GroupKey | null) => void;
@@ -58,8 +48,6 @@ function groupForCategory(category: ToyCategory): GroupKey | null {
 export function HomeCategoryPicker({
   selected,
   onSelect,
-  exchangeFilter,
-  onExchangeFilterChange,
   genderFilters,
   onGenderFiltersChange,
   onExpandedGroupChange,
@@ -135,23 +123,6 @@ export function HomeCategoryPicker({
 
       {activeGroup ? (
         <>
-          <View style={styles.exchangeRow}>
-            {EXCHANGE_FILTER_OPTIONS.map((option) => {
-              const active = exchangeFilter === option.key;
-              return (
-                <Pressable
-                  key={option.key}
-                  style={[styles.exchangeChip, active && styles.exchangeChipActive]}
-                  onPress={() => onExchangeFilterChange(option.key)}
-                >
-                  <Text style={[styles.exchangeChipText, active && styles.exchangeChipTextActive]}>
-                    {option.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
           {activeGroup.key === "mode" ? (
             <View style={styles.genderRow}>
               <View style={styles.genderRowInner}>
@@ -182,9 +153,7 @@ export function HomeCategoryPicker({
               <Text style={[styles.subLabel, !selected && styles.subLabelActive]}>Tout</Text>
             </Pressable>
 
-            {activeGroup.categories
-              .filter((cat) => cat !== "autre")
-              .map((cat) => {
+            {activeGroup.categories.map((cat) => {
                 const style = CATEGORY_STYLES[cat] ?? CATEGORY_STYLES.autre;
                 const isActive = selected === cat;
                 return (
@@ -251,33 +220,6 @@ const styles = StyleSheet.create({
   groupBtnLabelActive: {
     color: onGradient.title,
     fontWeight: "800",
-  },
-  exchangeRow: {
-    flexDirection: "row",
-    gap: spacing.sm,
-  },
-  exchangeChip: {
-    flex: 1,
-    paddingVertical: 10,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radius.pill,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: "center",
-  },
-  exchangeChipActive: {
-    backgroundColor: colors.coral,
-    borderColor: colors.coral,
-  },
-  exchangeChipText: {
-    fontFamily: text.caption.fontFamily,
-    fontSize: 12,
-    color: onGradient.body,
-  },
-  exchangeChipTextActive: {
-    color: colors.white,
-    fontFamily: text.label.fontFamily,
   },
   genderRow: {
     alignItems: "center",

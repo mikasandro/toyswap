@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { AdminAuthError, requireStaffUser } from "@/lib/admin-auth";
 import { corsOptions, withCors } from "@/lib/cors";
+import { deleteUserAccount } from "@/lib/delete-user-account";
 import { getSupabaseAdmin, getSupabaseUserClient } from "@/lib/stripe-server";
 
 export function OPTIONS() {
@@ -34,21 +35,7 @@ export async function POST(request: Request) {
     }
 
     const admin = getSupabaseAdmin();
-
-    const { data: targetProfile } = await admin
-      .from("profiles")
-      .select("role")
-      .eq("id", userId.trim())
-      .single();
-
-    if (targetProfile?.role === "admin" || targetProfile?.role === "moderator") {
-      return withCors(
-        NextResponse.json({ error: "Impossible de supprimer un compte administrateur." }, { status: 400 })
-      );
-    }
-
-    const { error: deleteError } = await admin.auth.admin.deleteUser(userId.trim());
-    if (deleteError) throw deleteError;
+    await deleteUserAccount(admin, userId.trim());
 
     if (reportId?.trim()) {
       await admin

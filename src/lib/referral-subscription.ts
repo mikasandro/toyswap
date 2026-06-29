@@ -1,6 +1,5 @@
 import type Stripe from "stripe";
-import { SUBSCRIPTION_INTRO_PRICE_EUR } from "./pricing";
-import { resolveIntroCouponId } from "./stripe-subscription-offer";
+import { SUBSCRIPTION_PRICE_EUR, formatPriceEur } from "../../packages/shared/src/types";
 
 export interface ReferralCheckoutProfile {
   referred_by: string | null;
@@ -9,30 +8,27 @@ export interface ReferralCheckoutProfile {
 }
 
 export function shouldApplyReferralIntroCoupon(profile: ReferralCheckoutProfile): boolean {
-  return profile.referral_intro_eligible && !profile.referral_intro_redeemed;
+  void profile;
+  return false;
 }
 
 export async function resolveSubscriptionCheckoutDiscounts(
   stripe: Stripe,
   profile: ReferralCheckoutProfile
 ): Promise<Stripe.Checkout.SessionCreateParams.Discount[] | undefined> {
+  void stripe;
   void profile;
-  const introCouponId = await resolveIntroCouponId(stripe);
-  if (!introCouponId) return undefined;
-  return [{ coupon: introCouponId }];
+  return undefined;
 }
 
 export function buildCheckoutMetadata(
   userId: string,
   profile: ReferralCheckoutProfile
 ): Record<string, string> {
-  const metadata: Record<string, string> = { supabase_user_id: userId };
-  if (shouldApplyReferralIntroCoupon(profile)) {
-    metadata.referral_intro = "1";
-  }
-  return metadata;
+  void profile;
+  return { supabase_user_id: userId };
 }
 
 export function getReferralIntroLabel(): string {
-  return `${SUBSCRIPTION_INTRO_PRICE_EUR.toFixed(2).replace(".", ",")} €`;
+  return formatPriceEur(SUBSCRIPTION_PRICE_EUR);
 }

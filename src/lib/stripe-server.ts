@@ -32,6 +32,48 @@ export function getSupabaseUserClient(authHeader: string | null) {
   return createClient(url, anon, { global: { headers: { Authorization: authHeader } } });
 }
 
+function isStripeMissingCustomerError(error: unknown): boolean {
+  if (!(error instanceof Stripe.errors.StripeError)) return false;
+  return error.code === "resource_missing";
+}
+
+async function createAndPersistStripeCustomer(
+  userId: string,
+  email: string | undefined
+): Promise<string> {
+  const customer = await getStripe().customers.create({
+    email,
+    metadata: { supabase_user_id: userId },
+  });
+  await getSupabaseAdmin()
+    .from("profiles")
+    .update({ stripe_customer_id: customer.id, updated_at: new Date().toISOString() })
+    .eq("id", userId);
+  return customer.id;
+}
+
+/** Résout ou recrée un customer Stripe valide (ex. après migration test → live). */
+export async function resolveStripeCustomerId(
+  userId: string,
+  email: string | undefined,
+  storedCustomerId: string | null
+): Promise<string> {
+  if (storedCustomerId) {
+    try {
+      const existing = await getStripe().customers.retrieve(storedCustomerId);
+      if (!existing.deleted) {
+        return existing.id;
+      }
+    } catch (error) {
+      if (!isStripeMissingCustomerError(error)) {
+        throw error;
+      }
+    }
+  }
+
+  return createAndPersistStripeCustomer(userId, email);
+}
+
 export function mapStripeStatus(status: string) {
   switch (status) {
     case "active":
@@ -89,7 +131,7 @@ export async function upsertSubscription(userId: string, subscription: Stripe.Su
 
   const { data: existing } = await admin
     .from("profiles")
-    .select("subscription_started_at")
+    .select("subscription_started_at, referred_by")
     .eq("id", userId)
     .single();
 
@@ -124,6 +166,27 @@ export async function upsertSubscription(userId: string, subscription: Stripe.Su
   );
 
   await admin.from("profiles").update(profilePatch).eq("id", userId);
+
+  const isFirstActivation = isLive && !existing?.subscription_started_at;
+  if (isFirstActivation) {
+    await grantReferrerPremiumForRefereeSubscription(userId);
+  }
+}
+
+export async function grantReferrerPremiumForRefereeSubscription(
+  refereeId: string
+): Promise<boolean> {
+  const admin = getSupabaseAdmin();
+  const { data, error } = await admin.rpc("grant_referrer_premium_for_referee_subscription", {
+    p_referee_id: refereeId,
+  });
+
+  if (error) {
+    console.error("grant_referrer_premium_for_referee_subscription:", error.message);
+    return false;
+  }
+
+  return data === true;
 }
 
 export async function markReferralIntroRedeemed(userId: string) {

@@ -8,6 +8,7 @@ export const MODE_CATEGORIES = [
   "pyjamas",
   "manteaux_vestes",
   "puericulture",
+  "mode_autre",
 ] as const;
 
 export const LISTING_CONDITIONS = ["neuf", "tres_bon", "bon", "correct", "usure"] as const;

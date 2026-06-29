@@ -9,7 +9,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   name: "Loopi",
   slug: "toyswap",
   owner: "mikasandro",
-  version: "0.2.2",
+  version: "0.2.5",
   scheme: "loopi",
   orientation: "portrait",
   icon: "./assets/icon.png",
@@ -70,10 +70,16 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     },
     permissions: [
       "CAMERA",
-      "READ_MEDIA_IMAGES",
       "ACCESS_COARSE_LOCATION",
       "ACCESS_FINE_LOCATION",
       "POST_NOTIFICATIONS",
+    ],
+    blockedPermissions: [
+      "android.permission.READ_MEDIA_IMAGES",
+      "android.permission.READ_MEDIA_VIDEO",
+      "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.WRITE_EXTERNAL_STORAGE",
+      "android.permission.RECORD_AUDIO",
     ],
   },
   web: {
@@ -96,6 +102,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       {
         photosPermission: "Loopi accède à vos photos pour publier des annonces de jouets.",
         cameraPermission: "Loopi utilise l'appareil photo pour photographier vos jouets.",
+        microphonePermission: false,
       },
     ],
     "expo-asset",

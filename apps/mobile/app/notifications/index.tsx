@@ -11,6 +11,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NotificationRow } from "../../src/components/ui/NotificationRow";
 import {
+  deleteNotification,
   fetchNotifications,
   getNotificationRoute,
   markAllNotificationsRead,
@@ -70,6 +71,26 @@ export default function NotificationsScreen() {
     await load();
   }
 
+  async function handleDelete(notification: AppNotification) {
+    if (!userId) return;
+
+    const previousItems = items;
+    setItems((prev) => prev.filter((n) => n.id !== notification.id));
+
+    try {
+      await deleteNotification(notification.id);
+      if (!notification.readAt) {
+        await refreshUnreadCount(userId);
+      }
+    } catch (e) {
+      setItems(previousItems);
+      await refreshUnreadCount(userId);
+      setError(
+        e instanceof Error ? e.message : "Impossible de supprimer cette notification."
+      );
+    }
+  }
+
   if (!userId) {
     return (
       <View style={[styles.center, { paddingTop: insets.top }]}>
@@ -118,6 +139,7 @@ export default function NotificationsScreen() {
               key={notification.id}
               notification={notification}
               onPress={() => void handlePress(notification)}
+              onDelete={() => void handleDelete(notification)}
             />
           ))}
         </ScrollView>

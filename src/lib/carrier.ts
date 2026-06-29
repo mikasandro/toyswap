@@ -4,6 +4,7 @@ import {
   isHandDelivery,
   type DeliveryMethod,
 } from "../../packages/shared/src/delivery";
+import { getMondialRelayRetailPriceCents } from "../../packages/shared/src/mondial-relay-pricing";
 
 export type CarrierAddress = {
   fullName: string;
@@ -46,11 +47,16 @@ export type CreateLabelResponse = {
   provider: string;
 };
 
-const MOCK_RATES_CENTS: Record<Exclude<DeliveryMethod, "hand_delivery">, number> = {
-  colissimo: 699,
-  mondial_relay: 499,
-  chronopost: 1299,
-};
+function resolveMondialRelayQuoteCents(
+  weightG: number,
+  destinationPostalCode?: string,
+  minCarrierCostCents?: number
+): number {
+  return getMondialRelayRetailPriceCents(weightG, {
+    destinationPostalCode,
+    minCarrierCostCents,
+  });
+}
 
 function getProvider(): "mock" | "sendcloud" | "boxtal" {
   const raw = process.env.SHIPPING_PROVIDER?.trim().toLowerCase();
@@ -66,12 +72,8 @@ function getProvider(): "mock" | "sendcloud" | "boxtal" {
 
 function mockTracking(carrier: Exclude<DeliveryMethod, "hand_delivery">): string {
   switch (carrier) {
-    case "colissimo":
-      return `6A${Date.now().toString().slice(-10)}`;
     case "mondial_relay":
       return `MR${Date.now().toString().slice(-10)}`;
-    case "chronopost":
-      return `XY${Date.now().toString().slice(-9)}FR`;
     default: {
       const _exhaustive: never = carrier;
       return _exhaustive;
@@ -114,11 +116,10 @@ export async function fetchShippingQuote(
   const weightG = input.weightG || DEFAULT_TOY_WEIGHT_G;
 
   if (provider === "mock") {
-    const postalCarrier = input.carrier as Exclude<DeliveryMethod, "hand_delivery">;
     return {
       quoteId: `mock_${product}_${Date.now()}`,
-      costCents: MOCK_RATES_CENTS[postalCarrier],
-      estimatedDays: input.carrier === "chronopost" ? 1 : 3,
+      costCents: resolveMondialRelayQuoteCents(weightG, input.to.postalCode),
+      estimatedDays: 3,
       mock: true,
       provider: "mock",
     };
@@ -166,11 +167,20 @@ async function fetchSendcloudQuote(
   }
 
   const data = (await response.json()) as { price?: string; id?: number };
-  const costCents = Math.round(Number(data.price ?? 0) * 100);
-  const postalCarrier = input.carrier as Exclude<DeliveryMethod, "hand_delivery">;
+  const apiCarrierCostCents = Math.round(Number(data.price ?? 0) * 100);
+  const costCents =
+    input.carrier === "mondial_relay"
+      ? resolveMondialRelayQuoteCents(
+          weightG,
+          input.to.postalCode,
+          apiCarrierCostCents > 0 ? apiCarrierCostCents : undefined
+        )
+      : apiCarrierCostCents > 0
+        ? apiCarrierCostCents
+        : resolveMondialRelayQuoteCents(weightG, input.to.postalCode);
   return {
     quoteId: String(data.id ?? `sc_${Date.now()}`),
-    costCents: costCents > 0 ? costCents : MOCK_RATES_CENTS[postalCarrier],
+    costCents,
     estimatedDays: 3,
     mock: false,
     provider: "sendcloud",

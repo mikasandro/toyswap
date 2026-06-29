@@ -8,17 +8,27 @@ import { text } from "../../theme/typography";
 interface TopLoopizCardProps {
   marginHorizontal?: number;
   marginBottom?: number;
+  inset?: boolean;
+  variant?: "default" | "carousel";
 }
 
 export function TopLoopizCard({
   marginHorizontal = 0,
   marginBottom = spacing.md,
+  inset = false,
+  variant = "default",
 }: TopLoopizCardProps) {
   const router = useRouter();
+  const isCarousel = variant === "carousel";
 
   return (
     <Pressable
-      style={[styles.cardWrap, { marginHorizontal, marginBottom }]}
+      style={[
+        styles.cardWrap,
+        inset && styles.cardWrapInset,
+        isCarousel && styles.cardWrapCarousel,
+        { marginHorizontal: isCarousel ? 0 : marginHorizontal, marginBottom: isCarousel ? 0 : marginBottom },
+      ]}
       onPress={() => router.push("/leaderboard")}
       accessibilityRole="button"
       accessibilityLabel="Voir le classement Top Loopiz"
@@ -27,7 +37,7 @@ export function TopLoopizCard({
         colors={["#F8F4FF", "#E8DEFF", "#D4C4FF", "#C9A227"]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={styles.card}
+        style={[styles.card, isCarousel && styles.cardCarousel]}
       >
         <View style={styles.header}>
           <View style={styles.iconBadge}>
@@ -35,7 +45,7 @@ export function TopLoopizCard({
           </View>
           <View style={styles.textBlock}>
             <Text style={styles.title}>Top Loopiz</Text>
-            <Text style={styles.subtitle}>
+            <Text style={styles.subtitle} numberOfLines={isCarousel ? 2 : undefined}>
               Les {LEADERBOARD_REWARD_TOP_COUNT} premiers gagnent Loopi Premium le mois suivant
             </Text>
           </View>
@@ -53,12 +63,23 @@ const styles = StyleSheet.create({
     borderRadius: radius.xl,
     ...shadows.soft,
   },
+  cardWrapInset: {
+    marginBottom: 0,
+  },
+  cardWrapCarousel: {
+    flex: 1,
+    marginBottom: 0,
+  },
   card: {
     borderRadius: radius.xl,
     padding: spacing.lg,
     borderWidth: 1,
     borderColor: "rgba(124, 92, 255, 0.35)",
     overflow: "hidden",
+  },
+  cardCarousel: {
+    flex: 1,
+    padding: spacing.md,
   },
   header: {
     flexDirection: "row",

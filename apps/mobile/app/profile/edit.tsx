@@ -9,6 +9,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { AvatarSourcePickerModal } from "../../src/components/ui/AvatarSourcePickerModal";
 import { ProfileAvatar } from "../../src/components/ui/ProfileAvatar";
 import { useProfileAvatarPicker } from "../../src/hooks/useProfileAvatarPicker";
 import { isSupabaseConfigured } from "../../src/lib/supabase";
@@ -35,6 +36,13 @@ export default function EditProfileScreen() {
     error: avatarError,
     setError: setAvatarError,
     handleAvatarPress,
+    sourcePickerVisible,
+    closeSourcePicker,
+    pickFromLibraryAfterDismiss,
+    pickFromCameraAfterDismiss,
+    removeAvatarAfterDismiss,
+    includeCamera,
+    hasAvatar,
   } = useProfileAvatarPicker({
     initialAvatarUrl: profile?.avatarUrl,
   });
@@ -78,6 +86,16 @@ export default function EditProfileScreen() {
   const displayError = error ?? avatarError;
 
   return (
+    <>
+      <AvatarSourcePickerModal
+        visible={sourcePickerVisible}
+        onClose={closeSourcePicker}
+        onPickGallery={pickFromLibraryAfterDismiss}
+        onPickCamera={pickFromCameraAfterDismiss}
+        onRemoveAvatar={removeAvatarAfterDismiss}
+        includeCamera={includeCamera}
+        hasAvatar={hasAvatar}
+      />
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <View style={styles.avatarSection}>
         <Pressable
@@ -136,6 +154,7 @@ export default function EditProfileScreen() {
         )}
       </Pressable>
     </ScrollView>
+    </>
   );
 }
 

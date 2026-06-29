@@ -1,7 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import Constants from "expo-constants";
-import { Platform } from "react-native";
+import * as SecureStore from "expo-secure-store";
+import { AppState, type AppStateStatus, Platform } from "react-native";
 
 const supabaseUrl =
   Constants.expoConfig?.extra?.supabaseUrl ||
@@ -18,31 +19,43 @@ export const isSupabaseConfigured =
   supabaseAnonKey.length > 20;
 
 const isNativeApp = Platform.OS === "ios" || Platform.OS === "android";
-const memoryStore = new Map<string, string>();
 
-/** Fallback si le module natif AsyncStorage est indisponible dans Expo Go. */
+/** SecureStore limite ~2048 octets ; les grosses sessions passent par AsyncStorage. */
+const SECURE_STORE_MAX_BYTES = 2048;
+
+function canUseSecureStore(value: string): boolean {
+  return new TextEncoder().encode(value).length <= SECURE_STORE_MAX_BYTES;
+}
+
+/** Stockage auth durable : SecureStore en priorité, AsyncStorage en secours (pas de RAM). */
 const authStorage = isNativeApp
   ? {
       getItem: async (key: string) => {
         try {
-          return await AsyncStorage.getItem(key);
+          const secureValue = await SecureStore.getItemAsync(key);
+          if (secureValue != null) return secureValue;
         } catch {
-          return memoryStore.get(key) ?? null;
+          /* fallback AsyncStorage */
         }
+        return AsyncStorage.getItem(key);
       },
       setItem: async (key: string, value: string) => {
-        try {
-          await AsyncStorage.setItem(key, value);
-        } catch {
-          memoryStore.set(key, value);
+        if (canUseSecureStore(value)) {
+          try {
+            await SecureStore.setItemAsync(key, value);
+            await AsyncStorage.removeItem(key).catch(() => {});
+            return;
+          } catch {
+            /* fallback AsyncStorage */
+          }
+        } else {
+          await SecureStore.deleteItemAsync(key).catch(() => {});
         }
+        await AsyncStorage.setItem(key, value);
       },
       removeItem: async (key: string) => {
-        try {
-          await AsyncStorage.removeItem(key);
-        } catch {
-          memoryStore.delete(key);
-        }
+        await SecureStore.deleteItemAsync(key).catch(() => {});
+        await AsyncStorage.removeItem(key).catch(() => {});
       },
     }
   : undefined;
@@ -58,6 +71,27 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
       },
     })
   : null;
+
+/** Rafraîchit le jeton quand l'app revient au premier plan (pattern Supabase RN). */
+export function setupSupabaseAuthAutoRefresh(): () => void {
+  if (!supabase || !isNativeApp) return () => {};
+
+  const handleAppState = (state: AppStateStatus) => {
+    if (state === "active") {
+      void supabase!.auth.startAutoRefresh();
+    } else {
+      void supabase!.auth.stopAutoRefresh();
+    }
+  };
+
+  handleAppState(AppState.currentState);
+  const subscription = AppState.addEventListener("change", handleAppState);
+
+  return () => {
+    subscription.remove();
+    void supabase?.auth.stopAutoRefresh();
+  };
+}
 
 /** Config REST (auth via supabase-js, données adresses via fetch direct). */
 export function getSupabaseRestConfig(): { url: string; anonKey: string } {

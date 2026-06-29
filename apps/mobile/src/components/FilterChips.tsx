@@ -8,9 +8,7 @@ interface FilterChipsProps {
   onSelect: (category: ToyCategory | undefined) => void;
 }
 
-const CATEGORIES = CATEGORY_GROUPS.flatMap((group) =>
-  [...group.categories].filter((cat) => cat !== "autre")
-) as ToyCategory[];
+const CATEGORIES = CATEGORY_GROUPS.flatMap((group) => [...group.categories]) as ToyCategory[];
 
 export function FilterChips({ selected, onSelect }: FilterChipsProps) {
   return (

@@ -1,4 +1,4 @@
-import type { Provider } from "@supabase/supabase-js";
+import type { Provider, AuthChangeEvent, Session } from "@supabase/supabase-js";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
 import * as QueryParams from "expo-auth-session/build/QueryParams";
@@ -273,6 +273,12 @@ async function createSessionFromUrl(url: string) {
     throw new Error("Connexion OAuth incomplète : aucun jeton reçu.");
   }
 
+  if (!refreshToken) {
+    throw new Error(
+      "Connexion OAuth incomplète : jeton de rafraîchissement manquant. La session ne pourrait pas être conservée."
+    );
+  }
+
   const { error } = await supabase.auth.setSession({
     access_token: accessToken,
     refresh_token: refreshToken,
@@ -370,7 +376,10 @@ export async function signInWithOAuth(provider: Provider, options?: OAuthSignInO
   }
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider,
-    options: { redirectTo, skipBrowserRedirect: true },
+    options: {
+      redirectTo,
+      skipBrowserRedirect: true,
+    },
   });
   if (error) throw mapAuthError(error);
   if (!data.url) throw new Error("Impossible d'ouvrir la connexion OAuth.");
@@ -407,10 +416,12 @@ export async function getSession() {
   return data.session;
 }
 
-export function onAuthStateChange(callback: (session: Awaited<ReturnType<typeof getSession>>) => void) {
+export function onAuthStateChange(
+  callback: (event: AuthChangeEvent, session: Session | null) => void
+) {
   if (!supabase) return () => {};
-  const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-    callback(session);
+  const { data } = supabase.auth.onAuthStateChange((event, session) => {
+    callback(event, session);
   });
   return () => data.subscription.unsubscribe();
 }

@@ -16,7 +16,7 @@ export interface ShippingOptionQuote {
 
 const OPTION_LABELS: Partial<Record<DeliveryMethod, string>> = {
   mondial_relay: "Point Relais",
-  colissimo: "À domicile",
+  hand_delivery: "Main propre",
 };
 
 interface PaymentDeliveryOptionsProps {

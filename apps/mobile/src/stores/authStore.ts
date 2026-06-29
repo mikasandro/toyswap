@@ -2,7 +2,6 @@ import type { Session } from "@supabase/supabase-js";
 import { create } from "zustand";
 import {
   fetchCurrentProfile,
-  getSession,
   onAuthStateChange,
   signIn,
   signOut,
@@ -32,6 +31,22 @@ interface AuthState {
 
 let activePushRefreshUnsub: (() => void) | undefined;
 
+function bindSessionSideEffects(session: Session | null) {
+  if (session?.user) {
+    useNotificationStore.getState().bindUser(session.user.id);
+    activePushRefreshUnsub?.();
+    activePushRefreshUnsub = setupPushTokenRefresh(session.user.id);
+    setTimeout(() => {
+      void registerPushNotifications(session.user.id);
+    }, 1000);
+    return;
+  }
+
+  activePushRefreshUnsub?.();
+  activePushRefreshUnsub = undefined;
+  useNotificationStore.getState().reset();
+}
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   session: null,
   profile: null,
@@ -45,58 +60,43 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
 
     let unsub = () => {};
-    let finished = false;
+    let initialSessionHandled = false;
 
-    const finish = (next: Partial<Pick<AuthState, "session" | "profile">>) => {
-      if (finished) return;
-      finished = true;
-      set({ ...next, initialized: true });
+    const applySession = async (nextSession: Session | null, markInitialized: boolean) => {
+      let nextProfile: Profile | null = null;
+      if (nextSession?.user) {
+        nextProfile = await fetchCurrentProfile(nextSession.user.id);
+        bindSessionSideEffects(nextSession);
+      } else {
+        bindSessionSideEffects(null);
+      }
+
+      set({
+        session: nextSession,
+        profile: nextProfile,
+        ...(markInitialized ? { initialized: true } : {}),
+      });
     };
 
-    const timeout = setTimeout(() => finish({}), 3000);
-
-    (async () => {
-      try {
-        const session = await getSession();
-        let profile: Profile | null = null;
-        if (session?.user) {
-          profile = await fetchCurrentProfile(session.user.id);
-        }
-        clearTimeout(timeout);
-        finish({ session, profile });
-
-        if (session?.user) {
-          useNotificationStore.getState().bindUser(session.user.id);
-          activePushRefreshUnsub?.();
-          activePushRefreshUnsub = setupPushTokenRefresh(session.user.id);
-          setTimeout(() => {
-            void registerPushNotifications(session.user!.id);
-          }, 1000);
-        }
-
-        unsub = onAuthStateChange(async (nextSession) => {
-          let nextProfile: Profile | null = null;
-          if (nextSession?.user) {
-            nextProfile = await fetchCurrentProfile(nextSession.user.id);
-            useNotificationStore.getState().bindUser(nextSession.user.id);
-            activePushRefreshUnsub?.();
-            activePushRefreshUnsub = setupPushTokenRefresh(nextSession.user.id);
-            void registerPushNotifications(nextSession.user.id);
-          } else {
-            activePushRefreshUnsub?.();
-            activePushRefreshUnsub = undefined;
-            useNotificationStore.getState().reset();
-          }
-          set({ session: nextSession, profile: nextProfile });
-        });
-      } catch {
-        clearTimeout(timeout);
-        finish({});
+    unsub = onAuthStateChange(async (event, nextSession) => {
+      if (event === "INITIAL_SESSION") {
+        if (initialSessionHandled) return;
+        initialSessionHandled = true;
+        await applySession(nextSession, true);
+        return;
       }
-    })();
+
+      await applySession(nextSession, false);
+    });
+
+    const fallbackTimeout = setTimeout(() => {
+      if (initialSessionHandled) return;
+      initialSessionHandled = true;
+      set({ initialized: true });
+    }, 10_000);
 
     return () => {
-      clearTimeout(timeout);
+      clearTimeout(fallbackTimeout);
       unsub();
     };
   },

@@ -51,6 +51,16 @@ export function SiteFooter() {
                     Confidentialité (RGPD)
                   </Link>
                 </li>
+                <li>
+                  <Link href="/delete-data" className="hover:text-deep">
+                    Suppression de données
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/delete-account" className="hover:text-deep">
+                    Suppression de compte
+                  </Link>
+                </li>
               </ul>
             </div>
             <div>
@@ -59,8 +69,8 @@ export function SiteFooter() {
               </p>
               <ul className="mt-3 space-y-2 text-sm text-deep/70">
                 <li>
-                  <a href="mailto:hello@loopi.fr" className="hover:text-deep">
-                    hello@loopi.fr
+                  <a href="mailto:contact.loopi13@gmail.com" className="hover:text-deep">
+                    contact.loopi13@gmail.com
                   </a>
                 </li>
               </ul>

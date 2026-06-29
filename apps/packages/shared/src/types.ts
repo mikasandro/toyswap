@@ -1,6 +1,6 @@
 export const FREE_PLAN_NAME = "Loopi Gratuit";
 export const SUBSCRIPTION_NAME = "Loopi Illimité";
-export const SUBSCRIPTION_PRICE_EUR = 3.9;
+export const SUBSCRIPTION_PRICE_EUR = 2.99;
 export const FREE_EXCHANGES_PER_MONTH = 3;
 export const SERVICE_FEE_FREE_EUR = 0.5;
 export const SERVICE_FEE_PREMIUM_EUR = 0;
@@ -32,7 +32,7 @@ export const MAX_LISTING_PHOTOS = 6;
 
 export const POINTS = {
   LISTING_CREATED: 300,
-  EXCHANGE_RECEIVED: 600,
+  EXCHANGE_RECEIVED: 100,
   REFERRAL_SUCCESS: 1000,
 } as const;
 
@@ -58,7 +58,8 @@ export type ToyCategory =
   | "accessoires"
   | "pyjamas"
   | "manteaux_vestes"
-  | "puericulture";
+  | "puericulture"
+  | "mode_autre";
 
 export type ToyCondition = "neuf" | "tres_bon" | "bon" | "correct" | "usure";
 

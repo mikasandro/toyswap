@@ -155,6 +155,7 @@ export const CATEGORY_LABELS: Record<string, string> = {
   pyjamas: "Pyjamas",
   manteaux_vestes: "Manteaux & Vestes",
   puericulture: "Puériculture",
+  mode_autre: "Autre",
 };
 
 /** Catégories jouets (groupe 1) */
@@ -189,15 +190,16 @@ export const CATEGORY_GROUPS = [
 
 /** Toutes les catégories (publication, filtres, recherche) */
 export const ALL_LISTING_CATEGORIES = [
-  ...JOUETS_CATEGORIES.filter((c) => c !== "autre"),
+  ...JOUETS_CATEGORIES,
   ...MODE_CATEGORIES,
-  "autre",
 ] as const;
 
 /** @deprecated Préférer ALL_LISTING_CATEGORIES ou JOUETS_CATEGORIES */
 export const TOY_CATEGORIES = ALL_LISTING_CATEGORIES;
 
-export const CAROUSEL_CATEGORIES = ALL_LISTING_CATEGORIES.filter((c) => c !== "autre");
+export const CAROUSEL_CATEGORIES = ALL_LISTING_CATEGORIES.filter(
+  (c) => c !== "autre" && c !== "mode_autre"
+);
 
 export type ListingVisualStyle = {
   emoji: string;
@@ -234,6 +236,7 @@ export const CATEGORY_STYLES: Record<string, ListingVisualStyle> = {
   pyjamas: { emoji: "🌙", bg: "#D6EBFF", accent: "#0984E3", cardBg: "#E8F4FF" },
   manteaux_vestes: { emoji: "🧥", bg: "#C8FAE8", accent: "#00B894", cardBg: "#D8FAF0" },
   puericulture: { emoji: "👶", bg: "#FFE8D6", accent: "#FF8C42", cardBg: "#FFF0E6" },
+  mode_autre: { emoji: "🎁", bg: "#E8ECF0", accent: "#636E72", cardBg: "#F0F3F8" },
 };
 
 export function getListingVisualStyle(listing: Pick<Listing, "category" | "gender">): ListingVisualStyle {

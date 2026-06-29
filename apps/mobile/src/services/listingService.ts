@@ -1,6 +1,6 @@
 import * as FileSystem from "expo-file-system/legacy";
-import type { Listing, ListingGender, ToyCategory, ToyCondition } from "@loopi/shared";
-import { MAX_LISTING_PHOTOS, normalizeSizeLabel } from "@loopi/shared";
+import type { Listing, ListingGender, ToyCategory, ToyCondition, DeliveryMethod } from "@loopi/shared";
+import { MAX_LISTING_PHOTOS, mapOriginalValueEur, normalizeSizeLabel, parseAllowedDeliveryMethods } from "@loopi/shared";
 import { isSupabaseConfigured, supabase } from "../lib/supabase";
 import { syncMyBadges } from "./badgeService";
 import {
@@ -48,7 +48,9 @@ function mapRow(
   age_max: number;
   size_label?: string | null;
   is_donation_only: boolean;
+  allowed_delivery_methods?: DeliveryMethod[] | null;
   listing_gender?: string | null;
+  original_value_eur?: number | string | null;
   status: Listing["status"];
   listing_photos?: { storage_path: string; sort_order: number }[];
   profiles?:
@@ -58,6 +60,8 @@ function mapRow(
         avatar_url: string | null;
         latitude: number | null;
         longitude: number | null;
+        rating_average?: number | null;
+        rating_count?: number | null;
       }
     | {
         display_name: string;
@@ -65,6 +69,8 @@ function mapRow(
         avatar_url: string | null;
         latitude: number | null;
         longitude: number | null;
+        rating_average?: number | null;
+        rating_count?: number | null;
       }[]
     | null;
 },
@@ -96,11 +102,13 @@ function mapRow(
     ageMin: row.age_min,
     ageMax: row.age_max,
     sizeLabel: row.size_label ?? undefined,
-    isDonationOnly: row.is_donation_only,
+    isDonationOnly: true,
+    allowedDeliveryMethods: parseAllowedDeliveryMethods(row.allowed_delivery_methods),
     gender:
       row.listing_gender === "boy" || row.listing_gender === "girl"
         ? row.listing_gender
         : undefined,
+    originalValueEur: mapOriginalValueEur(row.original_value_eur),
     status: row.status,
     photos: (row.listing_photos ?? [])
       .sort((a, b) => a.sort_order - b.sort_order)
@@ -110,6 +118,9 @@ function mapRow(
           displayName: profileRow.display_name,
           city: profileRow.city ?? undefined,
           avatarUrl: profileRow.avatar_url ?? undefined,
+          ratingAverage:
+            profileRow.rating_average != null ? Number(profileRow.rating_average) : undefined,
+          ratingCount: profileRow.rating_count ?? 0,
         }
       : undefined,
     distanceKm,
@@ -282,7 +293,7 @@ export async function fetchListingForEdit(
     .select(
       `
       id, owner_id, title, description, category, condition,
-      age_min, age_max, size_label, is_donation_only, listing_gender, wanted_description, status,
+      age_min, age_max, size_label, is_donation_only, allowed_delivery_methods, listing_gender, original_value_eur, wanted_description, status,
       listing_photos ( storage_path, sort_order )
     `
     )
@@ -311,9 +322,9 @@ export async function updateListing(
     ageMin: number;
     ageMax: number;
     sizeLabel?: string;
-    isDonationOnly: boolean;
+    allowedDeliveryMethods?: DeliveryMethod[];
     gender?: ListingGender | null;
-    wantedDescription?: string;
+    originalValueEur?: number | null;
     photoUris: string[];
   }
 ): Promise<void> {
@@ -370,9 +381,13 @@ export async function updateListing(
       age_min: input.ageMin,
       age_max: input.ageMax,
       size_label: normalizeSizeLabel(input.sizeLabel) ?? null,
-      is_donation_only: input.isDonationOnly,
+      is_donation_only: true,
+      allowed_delivery_methods: input.allowedDeliveryMethods?.length
+        ? input.allowedDeliveryMethods
+        : ["mondial_relay", "hand_delivery"],
       listing_gender: input.gender ?? null,
-      wanted_description: input.isDonationOnly ? null : input.wantedDescription?.trim() || null,
+      original_value_eur: input.originalValueEur ?? null,
+      wanted_description: null,
       updated_at: new Date().toISOString(),
     })
     .eq("id", listingId);
@@ -410,9 +425,9 @@ export async function fetchListings(
     .select(
       `
       id, owner_id, title, description, category, condition,
-      age_min, age_max, size_label, is_donation_only, listing_gender, status,
+      age_min, age_max, size_label, is_donation_only, allowed_delivery_methods, listing_gender, original_value_eur, status,
       listing_photos ( storage_path, sort_order ),
-      profiles!listings_owner_id_fkey ( display_name, city, avatar_url, latitude, longitude )
+      profiles!listings_owner_id_fkey ( display_name, city, avatar_url, latitude, longitude, rating_average, rating_count )
     `
     )
     .eq("status", "published")
@@ -480,7 +495,7 @@ export async function fetchMyListings(ownerId: string): Promise<Listing[]> {
     .select(
       `
       id, owner_id, title, description, category, condition,
-      age_min, age_max, size_label, is_donation_only, listing_gender, status,
+      age_min, age_max, size_label, is_donation_only, allowed_delivery_methods, listing_gender, original_value_eur, status,
       listing_photos ( storage_path, sort_order )
     `
     )
@@ -489,7 +504,7 @@ export async function fetchMyListings(ownerId: string): Promise<Listing[]> {
     .order("published_at", { ascending: false });
 
   if (error) throw error;
-  return (data ?? []).map(mapRow);
+  return (data ?? []).map((row) => mapRow(row));
 }
 
 export async function fetchListingById(id: string): Promise<Listing | null> {
@@ -502,9 +517,9 @@ export async function fetchListingById(id: string): Promise<Listing | null> {
     .select(
       `
       id, owner_id, title, description, category, condition,
-      age_min, age_max, size_label, is_donation_only, listing_gender, status,
+      age_min, age_max, size_label, is_donation_only, allowed_delivery_methods, listing_gender, original_value_eur, status,
       listing_photos ( storage_path, sort_order ),
-      profiles!listings_owner_id_fkey ( display_name, city, avatar_url, latitude, longitude )
+      profiles!listings_owner_id_fkey ( display_name, city, avatar_url, latitude, longitude, rating_average, rating_count )
     `
     )
     .eq("id", id)
@@ -522,12 +537,12 @@ export async function createListing(input: {
   ageMin: number;
   ageMax: number;
   sizeLabel?: string;
-  isDonationOnly: boolean;
+  allowedDeliveryMethods: DeliveryMethod[];
   gender?: ListingGender | null;
+  originalValueEur?: number | null;
   photoUris: string[];
   ownerId: string;
   ownerDisplayName?: string;
-  wantedDescription?: string;
 }) {
   if (!isSupabaseConfigured || !supabase) {
     throw new Error("Supabase non configuré. Copiez .env.example vers .env.");
@@ -548,9 +563,13 @@ export async function createListing(input: {
       age_min: input.ageMin,
       age_max: input.ageMax,
       size_label: normalizeSizeLabel(input.sizeLabel) ?? null,
-      is_donation_only: input.isDonationOnly,
+      is_donation_only: true,
+      allowed_delivery_methods: input.allowedDeliveryMethods.length
+        ? input.allowedDeliveryMethods
+        : ["mondial_relay", "hand_delivery"],
       listing_gender: input.gender ?? null,
-      wanted_description: input.wantedDescription?.trim() || null,
+      original_value_eur: input.originalValueEur ?? null,
+      wanted_description: null,
       status: "draft",
     })
     .select("id")

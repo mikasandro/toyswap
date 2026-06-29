@@ -14,13 +14,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { isStripeConfigured, startSubscriptionCheckout } from "../../src/services/stripeService";
 import { useAuthStore } from "../../src/stores/authStore";
 import {
+  DAILY_SWIPES_LIMIT,
   formatPriceEur,
+  FREE_DONATIONS_RECEIVED_LIMIT,
+  FREE_LISTING_ALERTS_LIMIT,
   isPremiumProfile,
-  SERVICE_FEE_FREE_EUR,
-  SERVICE_FEE_PREMIUM_EUR,
-  SUBSCRIPTION_INTRO_PRICE_EUR,
+  SUBSCRIPTION_MONTHLY_EXCHANGES_LIMIT,
   SUBSCRIPTION_PRICE_EUR,
-  SUBSCRIPTION_TRIAL_DAYS,
 } from "@loopi/shared";
 import { appGradient, colors, pastel, radius, shadows, spacing } from "../../src/theme/colors";
 import { text } from "../../src/theme/typography";
@@ -28,23 +28,23 @@ import { text } from "../../src/theme/typography";
 const PREMIUM_GOLD = ["#FFF9EB", "#F5E6B8", "#E2C56D", "#C9A227"] as const;
 
 const PREMIUM_BENEFITS = [
-  `Premier mois à ${formatPriceEur(SUBSCRIPTION_INTRO_PRICE_EUR)}`,
-  `${SUBSCRIPTION_TRIAL_DAYS} jours d'essai gratuit`,
-  "Échanges illimités",
-  "Swipes illimités",
-  `Frais de service à ${formatPriceEur(SERVICE_FEE_PREMIUM_EUR)}`,
+  `${SUBSCRIPTION_MONTHLY_EXCHANGES_LIMIT} demandes de don par mois`,
+  "Dons reçus illimités",
+  "Alertes annonces illimitées",
+  `${DAILY_SWIPES_LIMIT} swipes Match par jour`,
 ];
 
 const FREE_BENEFITS = [
-  "3 échanges par mois",
-  "3 swipes par jour",
-  `Frais de service à ${formatPriceEur(SERVICE_FEE_FREE_EUR)}`,
+  "Publication de dons illimitée",
+  `${FREE_DONATIONS_RECEIVED_LIMIT} dons reçus gratuits (+ bonus parrainage)`,
+  `${DAILY_SWIPES_LIMIT} swipes Match par jour`,
+  `${FREE_LISTING_ALERTS_LIMIT} alertes annonces à vie`,
 ];
 
 const WHY_PREMIUM = [
-  { icon: "♾️", label: "Échanges et swipes sans limite" },
-  { icon: "💰", label: `Frais réduits (${formatPriceEur(SERVICE_FEE_PREMIUM_EUR)} vs ${formatPriceEur(SERVICE_FEE_FREE_EUR)})` },
-  { icon: "🎁", label: `${SUBSCRIPTION_TRIAL_DAYS} jours d'essai · 1er mois à ${formatPriceEur(SUBSCRIPTION_INTRO_PRICE_EUR)}` },
+  { icon: "🎁", label: `${SUBSCRIPTION_MONTHLY_EXCHANGES_LIMIT} demandes de don par mois` },
+  { icon: "🔔", label: "Alertes annonces illimitées" },
+  { icon: "💶", label: `${formatPriceEur(SUBSCRIPTION_PRICE_EUR)} / mois, sans engagement` },
 ];
 
 function BenefitRow({ item, dark }: { item: string; dark?: boolean }) {
@@ -60,7 +60,6 @@ export default function SubscriptionScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const profile = useAuthStore((s) => s.profile);
-  const refreshProfile = useAuthStore((s) => s.refreshProfile);
   const [subscribing, setSubscribing] = useState(false);
   const isSubscribed = isPremiumProfile(profile);
 
@@ -76,8 +75,6 @@ export default function SubscriptionScreen() {
     setSubscribing(true);
     try {
       await startSubscriptionCheckout();
-      await refreshProfile();
-      router.replace("/(tabs)/profile");
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Paiement impossible";
       if (msg !== "Paiement annulé.") Alert.alert("Abonnement", msg);
@@ -139,7 +136,9 @@ export default function SubscriptionScreen() {
 
         <View style={styles.freeCard}>
           <Text style={styles.freeTitle}>Offre gratuite</Text>
-          <Text style={styles.freeDesc}>Parfaite pour commencer</Text>
+          <Text style={styles.freeDesc}>
+            Publiez et recevez des dons — {FREE_DONATIONS_RECEIVED_LIMIT} réceptions gratuites à vie
+          </Text>
           <View style={styles.freeBenefits}>
             {FREE_BENEFITS.map((item) => (
               <BenefitRow key={item} item={item} />
@@ -257,6 +256,9 @@ const styles = StyleSheet.create({
     color: colors.slateLight,
     marginTop: 4,
     marginBottom: spacing.md,
+  },
+  freeBenefits: {
+    gap: 2,
   },
   benefitRow: { flexDirection: "row", alignItems: "flex-start", marginBottom: 6 },
   benefitCheck: {

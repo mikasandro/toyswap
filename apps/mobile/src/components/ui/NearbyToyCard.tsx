@@ -1,5 +1,8 @@
-import { formatListingRecommendedAge, LISTING_DISPLAY_POINTS, type Listing } from "@loopi/shared";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { formatListingRecommendedAge, formatPriceEur, type Listing } from "@loopi/shared";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { ListingPhotoImage } from "./ListingPhotoImage";
+import { ProfileAvatar } from "./ProfileAvatar";
+import { ProfileRatingBadge } from "./ProfileRatingBadge";
 import { getListingVisualStyle, colors, radius, shadows, spacing } from "../../theme/colors";
 import { text } from "../../theme/typography";
 
@@ -11,9 +14,8 @@ interface NearbyToyCardProps {
 export function NearbyToyCard({ listing, onPress }: NearbyToyCardProps) {
   const catStyle = getListingVisualStyle(listing);
   const photoUri = listing.photos[0];
-  const city = listing.owner?.city ?? "France";
-  const locationLine =
-    listing.distanceKm != null ? `${city} · ${listing.distanceKm.toFixed(1)} km` : city;
+  const ownerName = listing.owner?.displayName ?? "Parent Loopi";
+  const recommendedAge = formatListingRecommendedAge(listing);
 
   return (
     <Pressable
@@ -25,35 +27,42 @@ export function NearbyToyCard({ listing, onPress }: NearbyToyCardProps) {
       onPress={onPress}
     >
       <View style={styles.imageWrap}>
-        {photoUri ? (
-          <Image source={{ uri: photoUri }} style={styles.image} />
-        ) : (
-          <View style={[styles.placeholder, { backgroundColor: catStyle.bg }]}>
-            <Text style={styles.placeholderEmoji}>{catStyle.emoji}</Text>
-          </View>
-        )}
-        {listing.isDonationOnly ? (
-          <View style={styles.donationBadge}>
-            <Text style={styles.donationText}>Don</Text>
-          </View>
-        ) : null}
+        <ListingPhotoImage
+          uri={photoUri}
+          style={styles.imagePhoto}
+          placeholder={
+            <View style={[styles.placeholder, { backgroundColor: catStyle.bg }]}>
+              <Text style={styles.placeholderEmoji}>{catStyle.emoji}</Text>
+            </View>
+          }
+        />
       </View>
-      <Text style={text.h3} numberOfLines={2} ellipsizeMode="tail">
+      <Text style={styles.title} numberOfLines={2} ellipsizeMode="tail">
         {listing.title}
       </Text>
-      <Text style={styles.location} numberOfLines={1}>
-        {locationLine}
-      </Text>
-      <View style={styles.footer}>
-        {formatListingRecommendedAge(listing) ? (
-          <Text style={styles.age}>{formatListingRecommendedAge(listing)}</Text>
-        ) : (
-          <View />
-        )}
-        <View style={styles.pointsPill}>
-          <Text style={styles.points}>{LISTING_DISPLAY_POINTS} pts</Text>
+      {listing.originalValueEur != null ? (
+        <Text style={styles.valueBadge} numberOfLines={1}>
+          ~{formatPriceEur(listing.originalValueEur)}
+        </Text>
+      ) : null}
+      <View style={styles.ownerRow}>
+        <ProfileAvatar avatarUrl={listing.owner?.avatarUrl} size={26} compact />
+        <View style={styles.ownerMeta}>
+          <Text style={styles.ownerName} numberOfLines={1}>
+            {ownerName}
+          </Text>
+          <ProfileRatingBadge
+            ratingAverage={listing.owner?.ratingAverage}
+            ratingCount={listing.owner?.ratingCount}
+            compact
+          />
         </View>
       </View>
+      {recommendedAge ? (
+        <Text style={styles.age} numberOfLines={1}>
+          {recommendedAge}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }
@@ -62,7 +71,7 @@ const styles = StyleSheet.create({
   card: {
     flex: 1,
     borderRadius: radius.lg,
-    padding: spacing.sm,
+    padding: spacing.xs,
     marginBottom: spacing.md,
     borderWidth: 1,
     borderColor: "rgba(45, 52, 54, 0.12)",
@@ -73,61 +82,57 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.99 }],
   },
   imageWrap: {
-    aspectRatio: 1,
-    borderRadius: radius.md,
-    overflow: "hidden",
-    marginBottom: spacing.sm,
-    backgroundColor: "rgba(255,255,255,0.25)",
+    marginBottom: spacing.xs,
   },
-  image: { width: "100%", height: "100%" },
+  imagePhoto: {
+    aspectRatio: 4 / 5,
+    width: "100%",
+    borderRadius: radius.md,
+  },
   placeholder: {
     flex: 1,
+    alignSelf: "stretch",
     alignItems: "center",
     justifyContent: "center",
+    borderRadius: radius.md,
   },
   placeholderEmoji: { fontSize: 42 },
-  donationBadge: {
-    position: "absolute",
-    top: 8,
-    left: 8,
-    backgroundColor: colors.sunshine,
-    borderRadius: radius.pill,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderWidth: 1.5,
-    borderColor: "rgba(45, 52, 54, 0.12)",
+  title: {
+    ...text.h3,
+    fontSize: 14,
+    lineHeight: 18,
   },
-  donationText: {
+  valueBadge: {
     fontFamily: text.label.fontFamily,
-    fontSize: 10,
-    color: colors.deep,
-  },
-  location: {
-    fontFamily: text.caption.fontFamily,
     fontSize: 11,
-    color: colors.slateLight,
+    color: colors.deep,
+    backgroundColor: colors.sunshineMuted,
+    alignSelf: "flex-start",
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
     marginTop: 4,
+    overflow: "hidden",
   },
-  footer: {
+  ownerRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: 8,
+    gap: spacing.xs,
+    marginTop: spacing.xs,
+  },
+  ownerMeta: {
+    flex: 1,
+    minWidth: 0,
+  },
+  ownerName: {
+    fontFamily: text.label.fontFamily,
+    fontSize: 12,
+    color: colors.deep,
   },
   age: {
     fontFamily: text.caption.fontFamily,
     fontSize: 11,
     color: colors.slate,
-  },
-  pointsPill: {
-    backgroundColor: colors.mint,
-    borderRadius: radius.pill,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-  },
-  points: {
-    fontFamily: text.label.fontFamily,
-    fontSize: 11,
-    color: colors.white,
+    marginTop: 4,
   },
 });

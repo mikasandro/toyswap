@@ -15,6 +15,8 @@ function dedupeKey(trigger: PremiumUpsellTrigger): string {
   switch (trigger) {
     case "exchange_limit":
       return `${STORAGE_PREFIX}exchange_limit_${monthKey()}`;
+    case "donation_received_limit":
+      return `${STORAGE_PREFIX}donation_received_limit`;
     case "swipe_limit":
       return `${STORAGE_PREFIX}swipe_limit_${todayKey()}`;
     case "alert_limit":

@@ -1,5 +1,4 @@
-import { LinearGradient } from "expo-linear-gradient";
-import { Link, useFocusEffect, useRouter } from "expo-router";
+import { Link, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -13,13 +12,10 @@ import { MatchDeck } from "../../src/components/ui/MatchDeck";
 import { MatchSavedPanel } from "../../src/components/ui/MatchSavedPanel";
 import { isSupabaseConfigured } from "../../src/lib/supabase";
 import { useViewerLocation } from "../../src/hooks/useViewerLocation";
-import { usePremiumUpsell } from "../../src/contexts/PremiumUpsellContext";
 import {
-  canSwipe,
   detectMutualMatch,
   fetchMatchCandidates,
   fetchMatchSavedLists,
-  getDailySwipeCount,
   getRemainingSwipes,
   notifyMatchFound,
   recordMatchSwipe,
@@ -30,12 +26,8 @@ import {
 import { buildMatchAlert } from "../../src/services/inAppAlertService";
 import { useInAppAlertStore } from "../../src/stores/inAppAlertStore";
 import { useAuthStore } from "../../src/stores/authStore";
-import {
-  FREE_DAILY_MATCH_SWIPES,
-  isPremiumProfile,
-  SUBSCRIPTION_NAME,
-  type Listing,
-} from "@loopi/shared";
+import { usePremiumUpsell } from "../../src/contexts/PremiumUpsellContext";
+import { DAILY_SWIPES_LIMIT, type Listing } from "@loopi/shared";
 import { colors, onGradient, pastel, radius, shadows, spacing } from "../../src/theme/colors";
 import { text } from "../../src/theme/typography";
 
@@ -43,13 +35,10 @@ type MatchView = "discover" | "saved";
 
 export default function MatchScreen() {
   const insets = useSafeAreaInsets();
-  const router = useRouter();
   const session = useAuthStore((s) => s.session);
   const profile = useAuthStore((s) => s.profile);
   const userId = session?.user?.id;
   const isLoggedIn = !!userId;
-  const isPremium = isPremiumProfile(profile);
-  const { tryShow } = usePremiumUpsell();
   const viewerLocation = useViewerLocation(profile);
 
   const [view, setView] = useState<MatchView>("discover");
@@ -57,21 +46,10 @@ export default function MatchScreen() {
   const [saved, setSaved] = useState<MatchSavedLists>({ interested: [], passed: [] });
   const [loading, setLoading] = useState(true);
   const [savedLoading, setSavedLoading] = useState(false);
-  const [remainingSwipes, setRemainingSwipes] = useState<number | null>(null);
-  const [limitReached, setLimitReached] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [deckKey, setDeckKey] = useState(0);
-
-  const refreshQuota = useCallback(async () => {
-    if (isPremium) {
-      setRemainingSwipes(null);
-      setLimitReached(false);
-      return;
-    }
-    const remaining = await getRemainingSwipes(false);
-    setRemainingSwipes(remaining);
-    setLimitReached(remaining === 0);
-  }, [isPremium]);
+  const [remainingSwipes, setRemainingSwipes] = useState(DAILY_SWIPES_LIMIT);
+  const { tryShow } = usePremiumUpsell();
 
   const loadCandidates = useCallback(async () => {
     setLoading(true);
@@ -94,13 +72,10 @@ export default function MatchScreen() {
   }, [viewerLocation]);
 
   useEffect(() => {
-    void refreshQuota();
-  }, [refreshQuota]);
-
-  useEffect(() => {
     if (isLoggedIn) {
       void loadCandidates();
       void loadSaved();
+      void getRemainingSwipes().then(setRemainingSwipes);
     } else {
       setLoading(false);
     }
@@ -110,32 +85,27 @@ export default function MatchScreen() {
     useCallback(() => {
       if (isLoggedIn) {
         void loadSaved();
-        void refreshQuota();
       }
-    }, [isLoggedIn, loadSaved, refreshQuota])
+    }, [isLoggedIn, loadSaved])
   );
 
   const handleSwipe = useCallback(
     async (listing: Listing, action: MatchSwipeAction) => {
       if (!userId) return;
 
-      const allowed = await canSwipe(isPremium);
-      if (!allowed) {
-        setLimitReached(true);
-        void tryShow("swipe_limit");
+      try {
+        await recordMatchSwipe(userId, listing.id, action);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : "Swipe impossible";
+        if (msg.includes("Limite de swipes")) {
+          void tryShow("swipe_limit");
+        }
+        setFeedback(msg);
+        setTimeout(() => setFeedback(null), 2600);
         return;
       }
 
-      await recordMatchSwipe(userId, listing.id, action, isPremium);
-      await refreshQuota();
-
-      if (!isPremium) {
-        const usedToday = await getDailySwipeCount();
-        if (usedToday >= FREE_DAILY_MATCH_SWIPES) {
-          setLimitReached(true);
-          void tryShow("swipe_limit");
-        }
-      }
+      setRemainingSwipes(await getRemainingSwipes());
       void loadSaved();
 
       if (action === "like") {
@@ -159,7 +129,7 @@ export default function MatchScreen() {
         }
       }
     },
-    [isPremium, loadSaved, profile?.displayName, refreshQuota, tryShow, userId]
+    [loadSaved, profile?.displayName, tryShow, userId]
   );
 
   const handleRestore = useCallback(
@@ -174,7 +144,7 @@ export default function MatchScreen() {
     [loadCandidates, loadSaved]
   );
 
-  const swipeDisabled = limitReached || !isLoggedIn;
+  const swipeDisabled = !isLoggedIn || remainingSwipes <= 0;
   const savedCount = saved.interested.length;
 
   return (
@@ -203,17 +173,12 @@ export default function MatchScreen() {
           </View>
         ) : null}
 
-        {isLoggedIn && view === "discover" && !isPremium && remainingSwipes != null ? (
-          <View style={styles.quotaPill}>
-            <Text style={styles.quotaText}>
-              {remainingSwipes}/{FREE_DAILY_MATCH_SWIPES} swipes restants aujourd&apos;hui
-            </Text>
-          </View>
-        ) : isLoggedIn && view === "discover" && isPremium ? (
-          <View style={[styles.quotaPill, styles.quotaPillPremium]}>
-            <Text style={styles.quotaTextPremium}>Swipes illimités 👑</Text>
-          </View>
+        {isLoggedIn ? (
+          <Text style={styles.swipeQuota}>
+            {remainingSwipes}/{DAILY_SWIPES_LIMIT} swipes restants aujourd&apos;hui
+          </Text>
         ) : null}
+
       </View>
 
       {feedback ? (
@@ -249,29 +214,6 @@ export default function MatchScreen() {
         ) : (
           <MatchSavedPanel saved={saved} onRestore={(id) => void handleRestore(id)} />
         )
-      ) : limitReached ? (
-        <View style={styles.limitCard}>
-          <Text style={styles.limitEmoji}>⏳</Text>
-          <Text style={styles.limitTitle}>Limite atteinte</Text>
-          <Text style={styles.limitMessage}>
-            Vous avez atteint votre limite de {FREE_DAILY_MATCH_SWIPES} swipes aujourd&apos;hui.
-            Passez à {SUBSCRIPTION_NAME} pour swiper sans limite.
-          </Text>
-          <Pressable style={styles.primaryBtn} onPress={() => router.push("/subscription")}>
-            <LinearGradient
-              colors={["#FFF9EB", "#E2C56D", "#C9A227"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.premiumBtn}
-            >
-              <Text style={styles.premiumBtnText}>Découvrir {SUBSCRIPTION_NAME} 👑</Text>
-            </LinearGradient>
-          </Pressable>
-          <Pressable onPress={() => setView("saved")}>
-            <Text style={styles.savedLink}>Voir mes sauvegardés →</Text>
-          </Pressable>
-          <Text style={styles.limitHint}>Revenez demain pour 5 nouveaux swipes gratuits.</Text>
-        </View>
       ) : loading ? (
         <ActivityIndicator color={colors.coral} style={styles.loader} />
       ) : (
@@ -320,26 +262,11 @@ const styles = StyleSheet.create({
   viewTabTextActive: {
     color: colors.white,
   },
-  quotaPill: {
-    alignSelf: "flex-start",
-    marginTop: spacing.sm,
-    backgroundColor: pastel.sunshine,
-    borderRadius: radius.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  quotaPillPremium: {
-    backgroundColor: "#FFF4C2",
-  },
-  quotaText: {
+  swipeQuota: {
     fontFamily: text.caption.fontFamily,
     fontSize: 12,
-    color: colors.deep,
-  },
-  quotaTextPremium: {
-    fontFamily: text.label.fontFamily,
-    fontSize: 12,
-    color: "#8B6914",
+    color: onGradient.muted,
+    marginTop: spacing.xs,
   },
   feedback: {
     marginHorizontal: spacing.md,
@@ -368,11 +295,6 @@ const styles = StyleSheet.create({
   },
   centerEmoji: { fontSize: 48, marginBottom: spacing.sm },
   centerHint: { textAlign: "center", marginTop: spacing.sm, marginBottom: spacing.lg },
-  primaryBtn: {
-    borderRadius: radius.lg,
-    overflow: "hidden",
-    width: "100%",
-  },
   loginBtn: {
     backgroundColor: colors.coral,
     borderRadius: radius.lg,
@@ -384,51 +306,5 @@ const styles = StyleSheet.create({
     fontFamily: text.label.fontFamily,
     fontSize: 16,
     color: colors.white,
-  },
-  limitCard: {
-    flex: 1,
-    marginHorizontal: spacing.md,
-    marginBottom: 120,
-    backgroundColor: "#FFE8EC",
-    borderRadius: radius.xl,
-    padding: spacing.xl,
-    alignItems: "center",
-    justifyContent: "center",
-    ...shadows.card,
-  },
-  limitEmoji: { fontSize: 44, marginBottom: spacing.sm },
-  limitTitle: { ...text.h2, marginBottom: spacing.sm, textAlign: "center" },
-  limitMessage: {
-    ...text.body,
-    color: colors.deep,
-    textAlign: "center",
-    lineHeight: 22,
-    marginBottom: spacing.lg,
-  },
-  savedLink: {
-    fontFamily: text.label.fontFamily,
-    fontSize: 14,
-    color: colors.coral,
-    marginTop: spacing.md,
-  },
-  limitHint: {
-    fontFamily: text.caption.fontFamily,
-    fontSize: 12,
-    color: colors.slate,
-    marginTop: spacing.sm,
-    textAlign: "center",
-  },
-  premiumBtn: {
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radius.lg,
-    alignItems: "center",
-    width: "100%",
-  },
-  premiumBtnText: {
-    fontFamily: text.label.fontFamily,
-    fontSize: 15,
-    color: "#5C4A12",
-    fontWeight: "700",
   },
 });

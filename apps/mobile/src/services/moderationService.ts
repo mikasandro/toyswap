@@ -1,6 +1,7 @@
 import type { ListingReport, ListingReportDetail, ReportStatus } from "@loopi/shared";
 import Constants from "expo-constants";
 import { isSupabaseConfigured, supabase } from "../lib/supabase";
+import { getPhotoPublicUrl } from "./listingService";
 
 const apiBaseUrl =
   Constants.expoConfig?.extra?.apiUrl ||
@@ -183,11 +184,22 @@ export async function fetchReportById(reportId: string): Promise<ListingReportDe
   const [{ data: listing }, { data: reporter }] = await Promise.all([
     supabase
       .from("listings")
-      .select("id, title, owner_id")
+      .select(
+        `
+        id, title, owner_id,
+        listing_photos ( storage_path, sort_order )
+      `
+      )
       .eq("id", row.target_id)
       .maybeSingle(),
     supabase.from("profiles").select("display_name").eq("id", row.reporter_id).maybeSingle(),
   ]);
+
+  const listingPhotos = (listing?.listing_photos ?? [])
+    .sort(
+      (a: { sort_order: number }, b: { sort_order: number }) => a.sort_order - b.sort_order
+    )
+    .map((photo: { storage_path: string }) => getPhotoPublicUrl(photo.storage_path));
 
   let listingOwnerName: string | undefined;
   if (listing?.owner_id) {
@@ -206,6 +218,7 @@ export async function fetchReportById(reportId: string): Promise<ListingReportDe
     listingTitle: listing?.title ?? undefined,
     listingOwnerId: listing?.owner_id ?? "",
     listingOwnerName,
+    listingPhotos: listingPhotos.length > 0 ? listingPhotos : undefined,
     reporterName: reporter?.display_name ?? undefined,
     reason: row.reason,
     details: row.details ?? undefined,

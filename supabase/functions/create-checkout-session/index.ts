@@ -60,19 +60,34 @@ serve(async (req) => {
       });
     }
 
-    let customerId = profile?.stripe_customer_id as string | null;
+    const serviceClient = createClient(
+      supabaseUrl,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
+    );
 
-    if (!customerId) {
+    let customerId = profile?.stripe_customer_id as string | null;
+    let customerValid = false;
+
+    if (customerId) {
+      try {
+        const existing = await stripe.customers.retrieve(customerId);
+        customerValid = !existing.deleted;
+      } catch (error) {
+        const code =
+          error && typeof error === "object" && "code" in error
+            ? String((error as { code?: string }).code)
+            : "";
+        customerValid = code !== "resource_missing";
+        if (customerValid) throw error;
+      }
+    }
+
+    if (!customerId || !customerValid) {
       const customer = await stripe.customers.create({
         email: profile?.email ?? user.email ?? undefined,
         metadata: { supabase_user_id: user.id },
       });
       customerId = customer.id;
-
-      const serviceClient = createClient(
-        supabaseUrl,
-        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
-      );
       await serviceClient
         .from("profiles")
         .update({ stripe_customer_id: customerId })
@@ -97,11 +112,11 @@ serve(async (req) => {
             {
               price_data: {
                 currency: "eur",
-                unit_amount: 390,
+                unit_amount: 299,
                 recurring: { interval: "month" },
                 product_data: {
                   name: "Loopi Illimité",
-                  description: "Échanges illimités · frais de service réduits à 0,50 €/envoi",
+                  description: "Échanges illimités · frais de service offerts",
                 },
               },
               quantity: 1,

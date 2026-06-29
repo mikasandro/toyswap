@@ -165,3 +165,48 @@ export function formatShippingAddressError(error: unknown): Error {
 
   return new Error(raw || "Impossible d'enregistrer l'adresse.");
 }
+
+const EXCHANGE_COLUMN_MIGRATIONS: Record<string, string> = {
+  cancelled_by: "042",
+};
+
+function extractExchangeMissingColumnName(message: string): string | undefined {
+  const patterns = [
+    /column exchanges\.([a-z_]+) does not exist/i,
+    /column "([^"]+)" of relation "exchanges" does not exist/i,
+    /could not find the '([^']+)' column of 'exchanges'/i,
+  ];
+  for (const pattern of patterns) {
+    const match = message.match(pattern);
+    if (match?.[1]) return match[1];
+  }
+  return undefined;
+}
+
+export function formatExchangeCancelError(error: unknown): Error {
+  const raw = getErrorMessage(error, "");
+  const lower = raw.toLowerCase();
+
+  if (!raw || lower.includes("network") || lower.includes("fetch")) {
+    return new Error("Connexion impossible. Vérifiez votre réseau et réessayez.");
+  }
+  if (lower.includes("row-level security") || lower.includes("permission denied")) {
+    return new Error("Vous n'avez pas la permission d'annuler cet échange.");
+  }
+  if (lower.includes("column") && lower.includes("does not exist")) {
+    const column =
+      extractExchangeMissingColumnName(raw) ?? extractMissingColumnName(raw);
+    if (column) {
+      const migration = EXCHANGE_COLUMN_MIGRATIONS[column];
+      if (migration) {
+        return new Error(
+          `Champ échange « ${column} » manquant sur le serveur (migration Supabase ${migration} requise).`
+        );
+      }
+      return new Error(`Champ échange « ${column} » manquant sur le serveur.`);
+    }
+    return new Error("Le serveur n'est pas à jour. Contactez le support Loopi.");
+  }
+
+  return new Error(raw || "Annulation impossible.");
+}

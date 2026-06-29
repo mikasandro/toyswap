@@ -11,6 +11,16 @@ const apiBaseUrl =
 
 let notificationsModule: NotificationsModule | null | undefined;
 let handlerConfigured = false;
+let registrationInFlight: Promise<string | null> | null = null;
+
+const PUSH_TOKEN_TIMEOUT_MS = 12_000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+  return Promise.race([
+    promise,
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), ms)),
+  ]);
+}
 
 /** Remote push is unavailable in Expo Go on Android since SDK 53. */
 function canLoadNotificationsModule(): boolean {
@@ -78,7 +88,7 @@ export async function getPushRegistrationStatus(): Promise<PushRegistrationStatu
   }
 }
 
-export async function registerPushNotifications(userId: string): Promise<string | null> {
+async function registerPushNotificationsInternal(userId: string): Promise<string | null> {
   if (!Device.isDevice) return null;
 
   const Notifications = await getNotifications();
@@ -111,11 +121,22 @@ export async function registerPushNotifications(userId: string): Promise<string 
   }
 
   try {
-    const token = await Notifications.getExpoPushTokenAsync({ projectId });
+    const token = await withTimeout(
+      Notifications.getExpoPushTokenAsync({ projectId }),
+      PUSH_TOKEN_TIMEOUT_MS
+    );
+    if (!token) {
+      console.warn("Push token : délai dépassé.");
+      return null;
+    }
     const pushToken = token.data;
 
     if (isSupabaseConfigured && supabase) {
-      await supabase.from("profiles").update({ push_token: pushToken }).eq("id", userId);
+      const { error } = await supabase
+        .from("profiles")
+        .update({ push_token: pushToken })
+        .eq("id", userId);
+      if (error) console.warn("Push token non enregistré:", error.message);
     }
 
     return pushToken;
@@ -123,6 +144,15 @@ export async function registerPushNotifications(userId: string): Promise<string 
     console.warn("Impossible d'enregistrer le push token:", error);
     return null;
   }
+}
+
+export async function registerPushNotifications(userId: string): Promise<string | null> {
+  if (registrationInFlight) return registrationInFlight;
+
+  registrationInFlight = registerPushNotificationsInternal(userId).finally(() => {
+    registrationInFlight = null;
+  });
+  return registrationInFlight;
 }
 
 export async function clearPushToken(userId: string): Promise<void> {
@@ -263,6 +293,7 @@ const EXCHANGE_PUSH_TYPES = new Set([
   "exchange_awaiting_shipment",
   "exchange_shipped",
   "exchange_completed",
+  "review_pending",
   "exchange_cancelled",
 ]);
 

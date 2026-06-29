@@ -37,6 +37,12 @@ export default function SubscriptionSuccessScreen() {
 }
 
 const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: spacing.lg },
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: spacing.lg,
+    backgroundColor: colors.white,
+  },
   text: { marginTop: spacing.lg, textAlign: "center" },
 });

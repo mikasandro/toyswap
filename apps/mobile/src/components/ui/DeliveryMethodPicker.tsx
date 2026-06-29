@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import {
-  DELIVERY_METHODS,
+  DONATION_DELIVERY_METHODS,
   type DeliveryMethod,
   deliveryMethodDescription,
   deliveryMethodIcon,
@@ -12,17 +12,19 @@ import { text } from "../../theme/typography";
 interface DeliveryMethodPickerProps {
   value: DeliveryMethod;
   onChange: (method: DeliveryMethod) => void;
+  methods?: DeliveryMethod[];
   disabled?: boolean;
 }
 
 export function DeliveryMethodPicker({
   value,
   onChange,
+  methods = DONATION_DELIVERY_METHODS,
   disabled,
 }: DeliveryMethodPickerProps) {
   return (
     <View style={styles.wrap}>
-      {DELIVERY_METHODS.map((method) => {
+      {methods.map((method) => {
         const active = value === method;
         return (
           <Pressable
@@ -52,22 +54,22 @@ const styles = StyleSheet.create({
   option: {
     flexDirection: "row",
     alignItems: "flex-start",
-    gap: spacing.sm,
-    backgroundColor: colors.white,
-    borderRadius: radius.md,
-    borderWidth: 2,
-    borderColor: colors.border,
+    gap: spacing.md,
     padding: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.cloud,
   },
   optionActive: {
-    borderColor: colors.mint,
-    backgroundColor: colors.mintMuted,
+    borderColor: colors.coral,
+    backgroundColor: "#FFF8F8",
   },
-  optionDisabled: { opacity: 0.55 },
+  optionDisabled: { opacity: 0.6 },
   icon: { fontSize: 22, marginTop: 2 },
-  textCol: { flex: 1 },
-  title: { ...text.label, fontSize: 15 },
-  titleActive: { color: colors.deep },
-  desc: { ...text.caption, fontSize: 12, color: colors.slate, marginTop: 4, lineHeight: 17 },
+  textCol: { flex: 1, gap: 2 },
+  title: { ...text.label, color: colors.deep },
+  titleActive: { color: colors.coral },
+  desc: { ...text.caption, color: colors.slate },
   descActive: { color: colors.deep },
 });

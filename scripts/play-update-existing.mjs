@@ -31,7 +31,7 @@ Pourquoi Loopi ?
 • Points et badges : gagnez des Loopiz à chaque échange réussi
 
 Politique de confidentialité : ${PRIVACY_URL}
-Contact : hello@loopi.fr`;
+Contact : contact.loopi13@gmail.com`;
 
 const URLS = {
   dashboard: `https://play.google.com/console/u/0/developers/${DEV_ID}/app/${PACKAGE}/app-dashboard`,

@@ -1,7 +1,10 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { POINTS } from "@loopi/shared";
+import {
+  REFERRAL_FIRST_DONATION_BONUS_SLOTS,
+  REFERRAL_REFERRER_FREE_DAYS,
+} from "@loopi/shared";
 import { formatReferrerRewardLabel } from "../../services/referralService";
 import { colors, radius, shadows, spacing } from "../../theme/colors";
 import { text } from "../../theme/typography";
@@ -43,7 +46,7 @@ export function ReferralPromoCard({
           <View style={styles.textBlock}>
             <Text style={styles.title}>Parrainer mon ami</Text>
             <Text style={styles.subtitle} numberOfLines={isCarousel ? 2 : undefined}>
-              +{POINTS.REFERRAL_SUCCESS} pts · {formatReferrerRewardLabel()}
+              +{REFERRAL_FIRST_DONATION_BONUS_SLOTS} dons · {formatReferrerRewardLabel()}
             </Text>
           </View>
         </View>

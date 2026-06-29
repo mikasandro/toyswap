@@ -78,6 +78,14 @@ export async function markAllNotificationsRead(userId: string): Promise<void> {
   if (error) throw error;
 }
 
+export async function deleteNotification(notificationId: string): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+
+  const { error } = await supabase.from("notifications").delete().eq("id", notificationId);
+
+  if (error) throw error;
+}
+
 type NotificationRow = {
   id: string;
   title: string;
@@ -112,6 +120,16 @@ export function subscribeToNotifications(userId: string, onChange: () => void): 
       "postgres_changes",
       {
         event: "UPDATE",
+        schema: "public",
+        table: "notifications",
+        filter: `user_id=eq.${userId}`,
+      },
+      () => onChange()
+    )
+    .on(
+      "postgres_changes",
+      {
+        event: "DELETE",
         schema: "public",
         table: "notifications",
         filter: `user_id=eq.${userId}`,

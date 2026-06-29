@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useRouter, useFocusEffect } from "expo-router";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ExchangeQuotaCard } from "../../src/components/ui/ExchangeQuotaCard";
+import { AvatarSourcePickerModal } from "../../src/components/ui/AvatarSourcePickerModal";
+import { DeleteAccountConfirmModal } from "../../src/components/ui/DeleteAccountConfirmModal";
+import { ListingAlertsPanel } from "../../src/components/ui/ListingAlertsPanel";
 import { LogoutConfirmModal } from "../../src/components/ui/LogoutConfirmModal";
 import { ProfileAvatar } from "../../src/components/ui/ProfileAvatar";
-import { TopLoopizCard } from "../../src/components/ui/TopLoopizCard";
+import { ProfileRatingBadge } from "../../src/components/ui/ProfileRatingBadge";
+import { UserReviewsSection } from "../../src/components/ui/UserReviewsSection";
 import { useDefaultAddress } from "../../src/hooks/useDefaultAddress";
 import { useProfileAvatarPicker } from "../../src/hooks/useProfileAvatarPicker";
 import { getBadgesForPoints, getTopBadgeEmoji } from "../../src/services/badgeService";
+import { deleteMyAccount } from "../../src/services/accountService";
 import { isSupabaseConfigured } from "../../src/lib/supabase";
 import {
   getPushRegistrationStatus,
@@ -36,9 +41,7 @@ export default function ProfileScreen() {
   const isLoggedIn = !!session?.user;
   const userId = session?.user?.id;
   const pointsTotal = profile?.pointsTotal ?? 0;
-  const headerTitle = isLoggedIn
-    ? (profile?.displayName ?? "Parent Loopi")
-    : "Mon profil";
+  const headerTitle = "Mon profil";
 
   const topBadgeEmoji = getTopBadgeEmoji(getBadgesForPoints(pointsTotal));
 
@@ -53,9 +56,11 @@ export default function ProfileScreen() {
   const isSubscribed = isPremiumProfile(profile);
   const isSuspended = isAccountSuspended(profile?.suspendedUntil);
   const failedStreak = profile?.failedShipmentsStreak ?? 0;
-  const exchangesUsed = profile?.exchangesThisMonth ?? 0;
+  const exchangesThisMonth = profile?.exchangesThisMonth ?? 0;
 
   const [logoutModalVisible, setLogoutModalVisible] = useState(false);
+  const [deleteAccountModalVisible, setDeleteAccountModalVisible] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [pushStatus, setPushStatus] = useState<PushRegistrationStatus>("unavailable");
   const [pushRegistering, setPushRegistering] = useState(false);
 
@@ -72,12 +77,12 @@ export default function ProfileScreen() {
   );
 
   async function handleEnablePushNotifications() {
-    if (!userId) return;
+    if (!userId || pushRegistering) return;
     setPushRegistering(true);
     try {
       await registerPushNotifications(userId);
-      setPushStatus(await getPushRegistrationStatus());
     } finally {
+      setPushStatus(await getPushRegistrationStatus());
       setPushRegistering(false);
     }
   }
@@ -89,6 +94,13 @@ export default function ProfileScreen() {
     uploading: avatarUploading,
     error: avatarError,
     handleAvatarPress,
+    sourcePickerVisible,
+    closeSourcePicker,
+    pickFromLibraryAfterDismiss,
+    pickFromCameraAfterDismiss,
+    removeAvatarAfterDismiss,
+    includeCamera,
+    hasAvatar,
   } = useProfileAvatarPicker({
     initialAvatarUrl: profile?.avatarUrl,
   });
@@ -109,6 +121,22 @@ export default function ProfileScreen() {
     void logout();
   };
 
+  const handleDeleteAccount = async () => {
+    setDeletingAccount(true);
+    try {
+      await deleteMyAccount();
+      setDeleteAccountModalVisible(false);
+      await logout();
+    } catch (error) {
+      Alert.alert(
+        "Suppression impossible",
+        error instanceof Error ? error.message : "Une erreur est survenue."
+      );
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
+
   return (
     <>
       <LogoutConfirmModal
@@ -116,19 +144,27 @@ export default function ProfileScreen() {
         onCancel={() => setLogoutModalVisible(false)}
         onConfirm={handleLogout}
       />
+      <DeleteAccountConfirmModal
+        visible={deleteAccountModalVisible}
+        deleting={deletingAccount}
+        onCancel={() => setDeleteAccountModalVisible(false)}
+        onConfirm={() => void handleDeleteAccount()}
+      />
+      <AvatarSourcePickerModal
+        visible={sourcePickerVisible}
+        onClose={closeSourcePicker}
+        onPickGallery={pickFromLibraryAfterDismiss}
+        onPickCamera={pickFromCameraAfterDismiss}
+        onRemoveAvatar={removeAvatarAfterDismiss}
+        includeCamera={includeCamera}
+        hasAvatar={hasAvatar}
+      />
       <ScrollView
       style={[styles.screen, { paddingTop: insets.top }]}
       contentContainerStyle={styles.scroll}
     >
       <View style={styles.header}>
-        {isLoggedIn ? (
-          <View style={styles.titleRow}>
-            <ProfileAvatar avatarUrl={avatarUrl} size={44} fallbackEmoji="👤" compact />
-            <Text style={styles.titleText}>{headerTitle}</Text>
-          </View>
-        ) : (
-          <Text style={styles.title}>{headerTitle}</Text>
-        )}
+        <Text style={styles.title}>{headerTitle}</Text>
       </View>
 
       {!isSupabaseConfigured ? (
@@ -164,7 +200,7 @@ export default function ProfileScreen() {
           </Link>
         </View>
       ) : (
-        <>
+        <View style={styles.stack}>
           {isSuspended ? (
             <View style={styles.suspendedBanner}>
               <Text style={styles.suspendedTitle}>⛔ Compte suspendu</Text>
@@ -228,13 +264,17 @@ export default function ProfileScreen() {
             </Pressable>
             <Text style={styles.avatarHint}>Appuyez sur la photo pour la changer</Text>
             {avatarError ? <Text style={styles.avatarError}>{avatarError}</Text> : null}
-            <Text style={text.h2}>{profile?.displayName ?? "Parent Loopi"}</Text>
+            <Text style={styles.profileName}>{profile?.displayName ?? "Parent Loopi"}</Text>
+            <ProfileRatingBadge
+              ratingAverage={profile?.ratingAverage}
+              ratingCount={profile?.ratingCount}
+            />
             {isStaff ? (
               <View style={styles.adminBadge}>
                 <Text style={styles.adminBadgeText}>🛡️ Équipe Loopi · Admin</Text>
               </View>
             ) : null}
-            {locationLabel ? <Text style={text.body}>{locationLabel}</Text> : null}
+            {locationLabel ? <Text style={styles.profileLocation}>{locationLabel}</Text> : null}
             <View style={styles.pointsBadge}>
               <Text style={styles.pointsText}>
                 {topBadgeEmoji ? `${topBadgeEmoji} ` : "⭐ "}
@@ -243,24 +283,25 @@ export default function ProfileScreen() {
             </View>
           </View>
 
-          <TopLoopizCard />
+          {userId ? (
+            <UserReviewsSection
+              userId={userId}
+              ratingAverage={profile?.ratingAverage}
+              ratingCount={profile?.ratingCount}
+              embedded
+            />
+          ) : null}
+
+          <ListingAlertsPanel userId={userId} inset />
 
           <ExchangeQuotaCard
             isPremium={isSubscribed}
-            exchangesUsed={exchangesUsed}
+            exchangesThisMonth={exchangesThisMonth}
+            donationsReceivedCount={profile?.donationsReceivedCount ?? 0}
+            referralBonusReceivedSlots={profile?.referralBonusReceivedSlots ?? 0}
             failedStreak={failedStreak}
             isSuspended={isSuspended}
           />
-
-          <Pressable style={styles.menuItem} onPress={() => router.push("/subscription")}>
-            <Text style={text.label}>💎 Nos abonnements</Text>
-          </Pressable>
-
-          <Link href="/notifications" asChild>
-            <Pressable style={styles.menuItem}>
-              <Text style={text.label}>🔔 Notifications</Text>
-            </Pressable>
-          </Link>
 
           {isStaff ? (
             <Pressable style={styles.menuItem} onPress={() => router.push("/admin/reports")}>
@@ -282,10 +323,6 @@ export default function ProfileScreen() {
             <Text style={text.label}>📋 Mes annonces</Text>
           </Pressable>
 
-          <Pressable style={styles.menuItem} onPress={() => router.push("/profile/referral")}>
-            <Text style={text.label}>🎁 Parrainer un ami</Text>
-          </Pressable>
-
           <Pressable style={styles.menuItem} onPress={() => router.push("/profile/history")}>
             <Text style={text.label}>📦 Historique</Text>
           </Pressable>
@@ -297,29 +334,34 @@ export default function ProfileScreen() {
           <Pressable onPress={confirmLogout} style={[styles.menuItem, styles.logoutItem]}>
             <Text style={[text.label, styles.logout]}>🚪 Se déconnecter</Text>
           </Pressable>
-        </>
+
+          {!isStaff ? (
+            <Pressable
+              style={[styles.menuItem, styles.deleteAccountItem]}
+              onPress={() => setDeleteAccountModalVisible(true)}
+            >
+              <Text style={[text.label, styles.deleteAccount]}>🗑️ Supprimer mon compte</Text>
+            </Pressable>
+          ) : null}
+        </View>
       )}
     </ScrollView>
     </>
   );
 }
 
+const PROFILE_BLOCK_GAP = spacing.md;
+
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  scroll: { padding: spacing.md, paddingBottom: 120 },
-  header: { marginBottom: spacing.lg },
-  titleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  title: { ...text.h1, color: onGradient.title },
-  titleText: { ...text.h1, color: onGradient.title, flexShrink: 1 },
+  scroll: { paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: 120 },
+  stack: { gap: PROFILE_BLOCK_GAP, width: "100%" },
+  header: { alignItems: "center", marginBottom: PROFILE_BLOCK_GAP },
+  title: { ...text.h1, color: onGradient.title, textAlign: "center" },
   suspendedBanner: {
     backgroundColor: "#FFF0F0",
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
     padding: spacing.md,
-    marginBottom: spacing.md,
     borderWidth: 1,
     borderColor: "rgba(255, 71, 87, 0.35)",
   },
@@ -336,9 +378,8 @@ const styles = StyleSheet.create({
   },
   warningBanner: {
     backgroundColor: colors.sunshineMuted,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
     padding: spacing.md,
-    marginBottom: spacing.md,
     borderWidth: 1,
     borderColor: "rgba(255, 200, 0, 0.45)",
   },
@@ -355,9 +396,8 @@ const styles = StyleSheet.create({
   },
   pushBanner: {
     backgroundColor: "#E8F4FD",
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
     padding: spacing.md,
-    marginBottom: spacing.md,
     borderWidth: 1,
     borderColor: "#B8DAF5",
     ...shadows.soft,
@@ -388,9 +428,11 @@ const styles = StyleSheet.create({
     borderRadius: radius.xl,
     padding: spacing.lg,
     alignItems: "center",
-    marginBottom: spacing.md,
+    width: "100%",
     ...shadows.card,
   },
+  profileName: { ...text.h2, textAlign: "center" },
+  profileLocation: { ...text.body, textAlign: "center" },
   avatar: { fontSize: 56, marginBottom: spacing.sm },
   profileAvatarWrap: {
     position: "relative",
@@ -496,16 +538,21 @@ const styles = StyleSheet.create({
   secondaryBtnText: { fontFamily: text.label.fontFamily, color: colors.deep },
   menuItem: {
     backgroundColor: colors.white,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
     padding: spacing.md,
-    marginBottom: spacing.sm,
+    width: "100%",
     ...shadows.soft,
   },
   logoutItem: {
-    marginTop: spacing.sm,
     borderWidth: 1,
     borderColor: "rgba(255, 71, 87, 0.18)",
     backgroundColor: "#FFF8F8",
   },
   logout: { color: colors.error },
+  deleteAccountItem: {
+    borderWidth: 1,
+    borderColor: "rgba(255, 71, 87, 0.45)",
+    backgroundColor: "#FFECEC",
+  },
+  deleteAccount: { color: colors.error },
 });

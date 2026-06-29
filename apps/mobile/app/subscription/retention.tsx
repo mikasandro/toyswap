@@ -22,7 +22,6 @@ import {
   SUBSCRIPTION_CANCELLATION_REASONS,
   SUBSCRIPTION_NAME,
   SUBSCRIPTION_PRICE_EUR,
-  SUBSCRIPTION_RETENTION_PRICE_EUR,
   type SubscriptionCancellationReasonId,
 } from "@loopi/shared";
 import { colors, radius, shadows, spacing } from "../../src/theme/colors";
@@ -50,7 +49,7 @@ export default function SubscriptionRetentionScreen() {
       await refreshProfile();
       Alert.alert(
         "Offre activée",
-        `Votre prochain mois ${SUBSCRIPTION_NAME} sera à ${formatPriceEur(SUBSCRIPTION_RETENTION_PRICE_EUR)}.`,
+        `Votre abonnement ${SUBSCRIPTION_NAME} reste à ${formatPriceEur(SUBSCRIPTION_PRICE_EUR)}/mois.`,
         [{ text: "OK", onPress: () => router.replace("/(tabs)/profile") }]
       );
     } catch (e) {
@@ -127,7 +126,7 @@ export default function SubscriptionRetentionScreen() {
           <Text style={styles.offerEmoji}>🎁</Text>
           <Text style={styles.offerTitle}>Offre exclusive avant de partir</Text>
           <Text style={styles.offerPrice}>
-            1 mois à {formatPriceEur(SUBSCRIPTION_RETENTION_PRICE_EUR)}
+            {formatPriceEur(SUBSCRIPTION_PRICE_EUR)}/mois
           </Text>
           <Text style={styles.offerCompare}>
             au lieu de {formatPriceEur(SUBSCRIPTION_PRICE_EUR)}/mois

@@ -1,16 +1,13 @@
 export const APP_BRAND_NAME = "Loopi";
 export const FREE_PLAN_NAME = "Loopi Gratuit";
-export const SUBSCRIPTION_NAME = "Loopi Illimité";
-/** Prix récurrent à partir du 2e mois payant. */
-export const SUBSCRIPTION_PRICE_EUR = 3.9;
-export const SUBSCRIPTION_INTRO_PRICE_EUR = 1.95;
-/** Offre de rétention : 1 mois à ce prix (au lieu du tarif standard). */
-export const SUBSCRIPTION_RETENTION_PRICE_EUR = 2.9;
-export const SUBSCRIPTION_TRIAL_DAYS = 14;
+export const SUBSCRIPTION_NAME = "Loopi Plus";
+export const SUBSCRIPTION_PRICE_EUR = 2.99;
+export const SUBSCRIPTION_MONTHLY_EXCHANGES_LIMIT = 5;
+export const DAILY_SWIPES_LIMIT = 5;
 
 export const SUBSCRIPTION_CANCELLATION_REASONS = [
   { id: "too_expensive", label: "Trop cher" },
-  { id: "not_enough_exchanges", label: "Pas assez d'échanges" },
+  { id: "not_enough_donations", label: "Pas assez de dons" },
   { id: "found_alternative", label: "J'ai trouvé ailleurs" },
   { id: "temporary_break", label: "Pause temporaire" },
   { id: "other", label: "Autre" },
@@ -21,15 +18,14 @@ export type SubscriptionCancellationReasonId =
 /** Résiliation dans cette fenêtre → bonus Premium. */
 export const SUBSCRIPTION_CANCEL_GRACE_WINDOW_DAYS = 30;
 export const SUBSCRIPTION_CANCEL_BONUS_DAYS = 15;
-/** Mois Premium offert au parrain (1er échange complété du filleul). */
 export const REFERRAL_REFERRER_FREE_DAYS = 30;
-export const FREE_EXCHANGES_PER_MONTH = 3;
-export const FREE_DAILY_MATCH_SWIPES = 5;
+/** Limite de base (gratuit) pour les dons reçus ; bonus parrainage s'ajoutent via referralBonusReceivedSlots. */
+export const FREE_DONATIONS_RECEIVED_LIMIT = 5;
 export const FREE_SEMANTIC_MATCHES_LIMIT = 3;
 /** Alertes IA (mots-clés) gratuites à vie. */
 export const FREE_LISTING_ALERTS_LIMIT = 3;
 export const PREMIUM_SEMANTIC_MATCHES_TOP_K = 30;
-export const SERVICE_FEE_FREE_EUR = 0.5;
+export const SERVICE_FEE_FREE_EUR = 0;
 export const SERVICE_FEE_PREMIUM_EUR = 0;
 
 export function formatPriceEur(amount: number): string {
@@ -163,7 +159,8 @@ export type ToyCategory =
   | "accessoires"
   | "pyjamas"
   | "manteaux_vestes"
-  | "puericulture";
+  | "puericulture"
+  | "mode_autre";
 
 export type ToyCondition = "neuf" | "tres_bon" | "bon" | "correct" | "usure";
 
@@ -211,11 +208,29 @@ export interface Profile {
   referralIntroEligible?: boolean;
   retentionOfferUsed?: boolean;
   subscriptionStartedAt?: string;
+  /** @deprecated Conservé pour compatibilité schéma — ne plus utiliser pour les quotas. */
   exchangesThisMonth: number;
+  donationsReceivedCount: number;
+  /** Crédits parrainage élargissant la limite gratuite de dons reçus. */
+  referralBonusReceivedSlots?: number;
   hasActiveExchange: boolean;
   failedShipmentsStreak?: number;
   suspendedUntil?: string;
   cancellationCount?: number;
+  ratingAverage?: number;
+  ratingCount?: number;
+}
+
+export interface ExchangeReview {
+  id: string;
+  exchangeId: string;
+  reviewerId: string;
+  revieweeId: string;
+  rating: number;
+  comment?: string;
+  createdAt: string;
+  reviewer?: Pick<Profile, "displayName" | "avatarUrl">;
+  exchangeType?: "don";
 }
 
 export interface Listing {
@@ -229,10 +244,13 @@ export interface Listing {
   ageMax: number;
   sizeLabel?: string;
   isDonationOnly: boolean;
+  allowedDeliveryMethods?: DeliveryMethod[];
   gender?: ListingGender;
+  /** Prix d'achat approximatif indicatif (€), renseigné par le donateur. */
+  originalValueEur?: number;
   status: "draft" | "published" | "reserved" | "exchanged" | "archived";
   photos: string[];
-  owner?: Pick<Profile, "displayName" | "city" | "avatarUrl">;
+  owner?: Pick<Profile, "displayName" | "city" | "avatarUrl" | "ratingAverage" | "ratingCount">;
   distanceKm?: number;
 }
 
@@ -242,7 +260,7 @@ export type { DeliveryMethod } from "./delivery";
 
 export interface Exchange {
   id: string;
-  type: "swap" | "don";
+  type: "don";
   status: ExchangeStatus;
   deliveryMethod?: DeliveryMethod;
   initiatorId: string;
@@ -269,7 +287,10 @@ export interface Exchange {
   recipientConfirmedAt?: string;
   initiatorListingTitle?: string;
   recipientListingTitle?: string;
+  initiatorListingPhotoUrl?: string;
+  recipientListingPhotoUrl?: string;
   otherPartyName?: string;
+  completedAt?: string;
 }
 
 export interface ExchangeMessage {
@@ -298,6 +319,7 @@ export type NotificationType =
   | "exchange_shipment_reminder_24h"
   | "exchange_shipped"
   | "exchange_completed"
+  | "review_pending"
   | "exchange_cancelled"
   | "free_limit_reached"
   | "badge_earned"
@@ -324,6 +346,7 @@ export interface ListingReport {
 export interface ListingReportDetail extends ListingReport {
   listingOwnerId: string;
   listingOwnerName?: string;
+  listingPhotos?: string[];
   reporterName?: string;
 }
 

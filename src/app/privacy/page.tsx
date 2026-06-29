@@ -14,7 +14,7 @@ const sections = [
     title: "1. Responsable du traitement",
     body: `Loopi (« nous ») est responsable du traitement des données personnelles collectées via l'application mobile et le site https://loopi.vercel.app.
 
-Contact : hello@loopi.fr`,
+Contact : contact.loopi13@gmail.com`,
   },
   {
     title: "2. Données collectées",
@@ -64,7 +64,7 @@ Ces prestataires n'utilisent vos données que pour fournir leurs services à Loo
     title: "7. Vos droits",
     body: `Conformément au RGPD, vous disposez des droits d'accès, de rectification, d'effacement, de limitation, d'opposition et de portabilité.
 
-Pour les exercer : hello@loopi.fr
+Pour les exercer : contact.loopi13@gmail.com
 
 Vous pouvez aussi introduire une réclamation auprès de la CNIL (www.cnil.fr).`,
   },

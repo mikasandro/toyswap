@@ -1,6 +1,9 @@
-import { formatListingAgeAndLocation, type Listing } from "@loopi/shared";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
-import { CATEGORY_LABELS, getListingVisualStyle, colors, radius, shadows, spacing } from "../theme/colors";
+import { formatListingRecommendedAge, formatPriceEur, type Listing } from "@loopi/shared";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { ListingPhotoImage } from "./ui/ListingPhotoImage";
+import { ProfileAvatar } from "./ui/ProfileAvatar";
+import { ProfileRatingBadge } from "./ui/ProfileRatingBadge";
+import { getListingVisualStyle, colors, radius, shadows, spacing } from "../theme/colors";
 import { text } from "../theme/typography";
 
 interface ListingCardProps {
@@ -11,31 +14,47 @@ interface ListingCardProps {
 export function ListingCard({ listing, onPress }: ListingCardProps) {
   const photoUri = listing.photos[0];
   const catStyle = getListingVisualStyle(listing);
+  const ownerName = listing.owner?.displayName ?? "Parent Loopi";
+  const recommendedAge = formatListingRecommendedAge(listing);
 
   return (
     <Pressable style={[styles.card, { backgroundColor: catStyle.cardBg }]} onPress={onPress}>
-      <View style={styles.thumb}>
-        {photoUri ? (
-          <Image source={{ uri: photoUri }} style={styles.thumbImage} />
-        ) : (
+      <ListingPhotoImage
+        uri={photoUri}
+        style={styles.thumb}
+        placeholder={
           <View style={[styles.placeholder, { backgroundColor: catStyle.bg }]}>
             <Text style={styles.thumbEmoji}>{catStyle.emoji}</Text>
           </View>
-        )}
-      </View>
+        }
+      />
       <View style={styles.content}>
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>
-            {CATEGORY_LABELS[listing.category] ?? listing.category}
-          </Text>
-        </View>
         <Text style={text.h3} numberOfLines={2}>
           {listing.title}
         </Text>
-        <Text style={styles.cardMeta}>
-          {formatListingAgeAndLocation(listing)}
-          {listing.isDonationOnly ? " · Don" : " · Échange"}
-        </Text>
+        {listing.originalValueEur != null ? (
+          <Text style={styles.valueBadge} numberOfLines={1}>
+            Valeur ~{formatPriceEur(listing.originalValueEur)}
+          </Text>
+        ) : null}
+        <View style={styles.ownerRow}>
+          <ProfileAvatar avatarUrl={listing.owner?.avatarUrl} size={26} compact />
+          <View style={styles.ownerMeta}>
+            <Text style={styles.ownerName} numberOfLines={1}>
+              {ownerName}
+            </Text>
+            <ProfileRatingBadge
+              ratingAverage={listing.owner?.ratingAverage}
+              ratingCount={listing.owner?.ratingCount}
+              compact
+            />
+          </View>
+        </View>
+        {recommendedAge ? (
+          <Text style={styles.age} numberOfLines={1}>
+            {recommendedAge}
+          </Text>
+        ) : null}
       </View>
     </Pressable>
   );
@@ -43,44 +62,58 @@ export function ListingCard({ listing, onPress }: ListingCardProps) {
 
 const styles = StyleSheet.create({
   card: {
-    flexDirection: "row",
+    flexDirection: "column",
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
-    padding: spacing.md,
+    padding: spacing.sm,
     marginBottom: spacing.sm,
-    gap: spacing.md,
     borderWidth: 1,
     borderColor: colors.border,
     ...shadows.soft,
   },
   thumb: {
-    width: 80,
-    height: 80,
+    aspectRatio: 4 / 5,
+    width: "100%",
     borderRadius: radius.md,
-    overflow: "hidden",
+    marginBottom: spacing.sm,
   },
-  thumbImage: { width: "100%", height: "100%" },
   placeholder: {
     flex: 1,
+    alignSelf: "stretch",
     alignItems: "center",
     justifyContent: "center",
+    borderRadius: radius.md,
   },
-  thumbEmoji: { fontSize: 28 },
-  content: { flex: 1, minWidth: 0 },
-  badge: {
+  thumbEmoji: { fontSize: 42 },
+  content: { minWidth: 0 },
+  valueBadge: {
+    fontFamily: text.label.fontFamily,
+    fontSize: 12,
+    color: colors.deep,
+    backgroundColor: colors.sunshineMuted,
     alignSelf: "flex-start",
-    backgroundColor: colors.mint,
-    borderRadius: radius.pill,
     paddingHorizontal: 8,
     paddingVertical: 3,
-    marginBottom: 6,
+    borderRadius: radius.pill,
+    marginTop: 4,
+    overflow: "hidden",
   },
-  badgeText: {
-    fontFamily: text.caption.fontFamily,
-    fontSize: 10,
-    color: colors.white,
+  ownerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.xs,
+    marginTop: spacing.xs,
   },
-  cardMeta: {
+  ownerMeta: {
+    flex: 1,
+    minWidth: 0,
+  },
+  ownerName: {
+    fontFamily: text.label.fontFamily,
+    fontSize: 12,
+    color: colors.deep,
+  },
+  age: {
     fontFamily: text.caption.fontFamily,
     color: colors.slateLight,
     marginTop: 4,

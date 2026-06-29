@@ -13,6 +13,7 @@ const EXCHANGE_PUSH_TYPES = new Set([
   "exchange_awaiting_shipment",
   "exchange_shipped",
   "exchange_completed",
+  "review_pending",
   "exchange_cancelled",
 ]);
 

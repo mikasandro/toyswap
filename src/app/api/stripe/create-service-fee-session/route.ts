@@ -9,7 +9,7 @@ import {
 import { NextResponse } from "next/server";
 import { corsOptions, withCors } from "@/lib/cors";
 import { getStripeCheckoutBranding } from "@/lib/stripe-branding";
-import { getStripe, getSupabaseAdmin, getSupabaseUserClient } from "@/lib/stripe-server";
+import { getStripe, getSupabaseAdmin, getSupabaseUserClient, resolveStripeCustomerId } from "@/lib/stripe-server";
 
 export function OPTIONS() {
   return corsOptions();
@@ -178,7 +178,9 @@ export async function POST(request: Request) {
       quantity: number;
     }> = [];
 
-    if (serviceFeeCents > 0) {
+    const isDon = exchange.type === "don";
+
+    if (serviceFeeCents > 0 && !(isDon && includeShipping)) {
       lineItems.push({
         price_data: {
           currency: "eur",
@@ -196,31 +198,29 @@ export async function POST(request: Request) {
     }
 
     if (includeShipping) {
+      const shippingLineCents = isDon
+        ? shippingCostCents + serviceFeeCents
+        : shippingCostCents;
       lineItems.push({
         price_data: {
           currency: "eur",
-          unit_amount: shippingCostCents,
+          unit_amount: shippingLineCents,
           product_data: {
             name: "Frais de livraison",
-            description: `Envoi ${String(shipmentQuote?.carrier ?? "transporteur")}`,
+            description: isDon
+              ? `Envoi ${String(shipmentQuote?.carrier ?? "Mondial Relay")} · frais inclus`
+              : `Envoi ${String(shipmentQuote?.carrier ?? "transporteur")}`,
           },
         },
         quantity: 1,
       });
     }
 
-    let customerId = profile?.stripe_customer_id as string | null;
-    if (!customerId) {
-      const customer = await getStripe().customers.create({
-        email: profile?.email ?? user.email ?? undefined,
-        metadata: { supabase_user_id: user.id },
-      });
-      customerId = customer.id;
-      await getSupabaseAdmin()
-        .from("profiles")
-        .update({ stripe_customer_id: customerId })
-        .eq("id", user.id);
-    }
+    const customerId = await resolveStripeCustomerId(
+      user.id,
+      profile?.email ?? user.email ?? undefined,
+      (profile?.stripe_customer_id as string | null) ?? null
+    );
 
     const session = await getStripe().checkout.sessions.create({
       mode: "payment",

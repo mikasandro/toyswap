@@ -76,10 +76,14 @@ export function mapProfileRow(data: {
   retention_offer_used?: boolean | null;
   subscription_started_at?: string | null;
   exchanges_this_month: number;
+  donations_received_count?: number;
+  referral_bonus_received_slots?: number | null;
   has_active_exchange: boolean;
   failed_shipments_streak?: number | null;
   suspended_until?: string | null;
   cancellation_count?: number | null;
+  rating_average?: number | null;
+  rating_count?: number | null;
 }): Profile {
   return {
     id: data.id,
@@ -101,18 +105,22 @@ export function mapProfileRow(data: {
     retentionOfferUsed: data.retention_offer_used ?? false,
     subscriptionStartedAt: data.subscription_started_at ?? undefined,
     exchangesThisMonth: data.exchanges_this_month,
+    donationsReceivedCount: data.donations_received_count ?? 0,
+    referralBonusReceivedSlots: data.referral_bonus_received_slots ?? 0,
     hasActiveExchange: data.has_active_exchange,
     failedShipmentsStreak: data.failed_shipments_streak ?? 0,
     suspendedUntil: data.suspended_until ?? undefined,
     cancellationCount: data.cancellation_count ?? 0,
+    ratingAverage: data.rating_average != null ? Number(data.rating_average) : undefined,
+    ratingCount: data.rating_count ?? 0,
   };
 }
 
 export const PROFILE_CORE_SELECT =
-  "id, role, display_name, avatar_url, city, postal_code, latitude, longitude, geolocation_enabled, bio, points_total, subscription_status, exchanges_this_month, has_active_exchange";
+  "id, role, display_name, avatar_url, city, postal_code, latitude, longitude, geolocation_enabled, bio, points_total, subscription_status, exchanges_this_month, donations_received_count, has_active_exchange, rating_average, rating_count";
 
 export const PROFILE_SELECT =
-  `${PROFILE_CORE_SELECT}, premium_grace_until, referral_premium_until, leaderboard_premium_until, referral_intro_eligible, retention_offer_used, subscription_started_at, failed_shipments_streak, suspended_until, cancellation_count`;
+  `${PROFILE_CORE_SELECT}, premium_grace_until, referral_premium_until, leaderboard_premium_until, referral_intro_eligible, referral_bonus_received_slots, retention_offer_used, subscription_started_at, failed_shipments_streak, suspended_until, cancellation_count`;
 
 function isMissingColumnError(error: unknown): boolean {
   const lower = getErrorMessage(error, "").toLowerCase();

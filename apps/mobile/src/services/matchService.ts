@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { Listing } from "@loopi/shared";
-import { FREE_DAILY_MATCH_SWIPES } from "@loopi/shared";
+import { DAILY_SWIPES_LIMIT } from "@loopi/shared";
 import { isSupabaseConfigured, supabase } from "../lib/supabase";
 import { fetchListingById, fetchListings, type ViewerLocation } from "./listingService";
 
@@ -74,16 +74,14 @@ export async function getDailySwipeCount(): Promise<number> {
   return state.count;
 }
 
-export async function getRemainingSwipes(isPremium: boolean): Promise<number | null> {
-  if (isPremium) return null;
-  const used = await getDailySwipeCount();
-  return Math.max(0, FREE_DAILY_MATCH_SWIPES - used);
+export async function getRemainingSwipes(): Promise<number> {
+  const count = await getDailySwipeCount();
+  return Math.max(0, DAILY_SWIPES_LIMIT - count);
 }
 
-export async function canSwipe(isPremium: boolean): Promise<boolean> {
-  if (isPremium) return true;
-  const remaining = await getRemainingSwipes(isPremium);
-  return (remaining ?? 0) > 0;
+export async function canSwipe(): Promise<boolean> {
+  const count = await getDailySwipeCount();
+  return count < DAILY_SWIPES_LIMIT;
 }
 
 export async function getSwipedListingIds(): Promise<Set<string>> {
@@ -187,10 +185,9 @@ async function persistSwipeRemote(
 export async function recordMatchSwipe(
   userId: string | undefined,
   listingId: string,
-  action: MatchSwipeAction,
-  isPremium: boolean
+  action: MatchSwipeAction
 ): Promise<void> {
-  const allowed = await canSwipe(isPremium);
+  const allowed = await canSwipe();
   if (!allowed) {
     throw new Error("Limite de swipes atteinte.");
   }

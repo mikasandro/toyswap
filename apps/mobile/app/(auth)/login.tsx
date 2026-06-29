@@ -1,5 +1,5 @@
 import { Link, useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { AuthBrandHeader } from "../../src/components/ui/AuthBrandHeader";
 import { AuthOAuthButtons } from "../../src/components/ui/AuthOAuthButtons";
+import { PasswordInput } from "../../src/components/ui/PasswordInput";
 import { isSupabaseConfigured } from "../../src/lib/supabase";
 import { useAuthStore } from "../../src/stores/authStore";
 import { redirectAfterAuthenticatedSession } from "../../src/utils/postAuthRedirect";
@@ -23,10 +24,17 @@ export default function LoginScreen() {
   const login = useAuthStore((s) => s.login);
   const refreshProfile = useAuthStore((s) => s.refreshProfile);
   const loading = useAuthStore((s) => s.loading);
+  const session = useAuthStore((s) => s.session);
+  const initialized = useAuthStore((s) => s.initialized);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!initialized || !session?.user) return;
+    void redirectAfterAuthenticatedSession(router, refreshProfile);
+  }, [initialized, session?.user, router, refreshProfile]);
 
   async function handleLogin() {
     setError(null);
@@ -48,6 +56,14 @@ export default function LoginScreen() {
           <Text style={styles.code}>.env.example</Text> vers{" "}
           <Text style={styles.code}>.env</Text> et renseignez vos clés Supabase.
         </Text>
+      </View>
+    );
+  }
+
+  if (!initialized) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator color={colors.coral} size="large" />
       </View>
     );
   }
@@ -76,13 +92,11 @@ export default function LoginScreen() {
           value={email}
           onChangeText={setEmail}
         />
-        <TextInput
-          style={styles.input}
+        <PasswordInput
           placeholder="Mot de passe"
-          placeholderTextColor={colors.slate}
-          secureTextEntry
           value={password}
           onChangeText={setPassword}
+          autoComplete="password"
         />
 
         {error ? <Text style={styles.error}>{error}</Text> : null}

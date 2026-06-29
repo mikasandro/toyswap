@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
 import { colors, radius } from "../../theme/colors";
 
@@ -14,8 +15,14 @@ export function ProfileAvatar({
   fallbackEmoji = "👤",
   compact = false,
 }: ProfileAvatarProps) {
+  const [imageError, setImageError] = useState(false);
   const ringSize = size + (compact ? 4 : 8);
   const borderWidth = compact ? 2 : 3;
+  const showPhoto = Boolean(avatarUrl) && !imageError;
+
+  useEffect(() => {
+    setImageError(false);
+  }, [avatarUrl]);
 
   return (
     <View
@@ -29,11 +36,12 @@ export function ProfileAvatar({
         },
       ]}
     >
-      {avatarUrl ? (
+      {showPhoto ? (
         <Image
           source={{ uri: avatarUrl }}
           style={{ width: size, height: size, borderRadius: size / 2 }}
           accessibilityLabel="Photo de profil"
+          onError={() => setImageError(true)}
         />
       ) : (
         <View

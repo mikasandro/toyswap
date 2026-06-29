@@ -2,8 +2,11 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import {
+  formatPriceEur,
   isPremiumProfile,
-  SUBSCRIPTION_TRIAL_DAYS,
+  SUBSCRIPTION_MONTHLY_EXCHANGES_LIMIT,
+  SUBSCRIPTION_PRICE_EUR,
+  DAILY_SWIPES_LIMIT,
 } from "@loopi/shared";
 import { colors, radius, shadows, spacing } from "../../theme/colors";
 import { text, fonts } from "../../theme/typography";
@@ -58,10 +61,10 @@ export function SubscriptionPromoCard({
             </View>
             <View style={styles.subLines}>
               <Text style={styles.subSubtitle}>
-                {SUBSCRIPTION_TRIAL_DAYS} jours gratuits
+                {SUBSCRIPTION_MONTHLY_EXCHANGES_LIMIT} dons/mois · {formatPriceEur(SUBSCRIPTION_PRICE_EUR)}/mois
               </Text>
               <Text style={styles.subSubtitle}>
-                Envois sans frais de service
+                {DAILY_SWIPES_LIMIT} swipes Match par jour
               </Text>
             </View>
           </View>

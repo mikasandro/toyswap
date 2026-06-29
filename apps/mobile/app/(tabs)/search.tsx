@@ -11,7 +11,6 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   HomeCategoryPicker,
-  type ExchangeFilter,
   type ExpandedGroupKey,
 } from "../../src/components/ui/HomeCategoryPicker";
 import { HomePromoCarousel } from "../../src/components/ui/HomePromoCarousel";
@@ -51,7 +50,6 @@ export default function SearchScreen() {
   const [category, setCategory] = useState<ToyCategory | undefined>();
   const [genderFilters, setGenderFilters] = useState<ListingGender[]>([]);
   const [expandedGroup, setExpandedGroup] = useState<ExpandedGroupKey | null>(null);
-  const [exchangeFilter, setExchangeFilter] = useState<ExchangeFilter>("all");
   const [listings, setListings] = useState<Listing[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -104,16 +102,14 @@ export default function SearchScreen() {
   }, [category]);
 
   const listingSearchOptions = useCallback(() => {
-    const isDonationOnly =
-      exchangeFilter === "don" ? true : exchangeFilter === "swap" ? false : undefined;
     const isModeContext =
       expandedGroup === "mode" || (category !== undefined && isModeCategory(category));
     return {
       category,
       genders: isModeContext && genderFilters.length > 0 ? genderFilters : undefined,
-      isDonationOnly,
+      isDonationOnly: true,
     };
-  }, [category, genderFilters, exchangeFilter, expandedGroup]);
+  }, [category, genderFilters, expandedGroup]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -167,7 +163,7 @@ export default function SearchScreen() {
     } finally {
       setLoading(false);
     }
-  }, [query, category, genderFilters, exchangeFilter, viewerLocation, listingSearchOptions]);
+  }, [query, category, genderFilters, viewerLocation, listingSearchOptions]);
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
@@ -212,10 +208,7 @@ export default function SearchScreen() {
         </View>
 
         <View style={styles.homeStack}>
-          <HomePromoCarousel
-            userId={profile?.id}
-            suggestedQuery={normalizeSearchQuery(query) || undefined}
-          />
+          <HomePromoCarousel />
 
           {!isSupabaseConfigured ? (
             <View style={styles.setupBanner}>
@@ -232,8 +225,6 @@ export default function SearchScreen() {
           <HomeCategoryPicker
             selected={category}
             onSelect={setCategory}
-            exchangeFilter={exchangeFilter}
-            onExchangeFilterChange={setExchangeFilter}
             genderFilters={genderFilters}
             onGenderFiltersChange={setGenderFilters}
             onExpandedGroupChange={setExpandedGroup}

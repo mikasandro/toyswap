@@ -1,6 +1,7 @@
 import type { Listing } from "@loopi/shared";
 import { useRouter } from "expo-router";
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ListingPhotoImage } from "./ListingPhotoImage";
 import { CATEGORY_STYLES, colors, pastel, radius, spacing } from "../../theme/colors";
 import { text } from "../../theme/typography";
 import type { MatchSavedLists } from "../../services/matchService";
@@ -27,15 +28,17 @@ function SavedRow({
   return (
     <View style={styles.row}>
       <Pressable style={styles.rowMain} onPress={onOpen}>
-        <View style={styles.thumbWrap}>
-          {photoUri ? (
-            <Image source={{ uri: photoUri }} style={styles.thumb} resizeMode="cover" />
-          ) : (
+        <ListingPhotoImage
+          uri={photoUri}
+          style={styles.thumb}
+          resizeMode="cover"
+          backgroundColor="#F0F2F5"
+          placeholder={
             <View style={[styles.thumbPlaceholder, { backgroundColor: catStyle.bg }]}>
               <Text style={styles.thumbEmoji}>{catStyle.emoji}</Text>
             </View>
-          )}
-        </View>
+          }
+        />
         <View style={styles.rowBody}>
           <Text style={styles.badge}>{badge}</Text>
           <Text style={styles.rowTitle} numberOfLines={1}>
@@ -121,15 +124,13 @@ const styles = StyleSheet.create({
     padding: spacing.sm,
     gap: spacing.sm,
   },
-  thumbWrap: {
+  thumb: {
     width: 72,
     height: 72,
-    borderRadius: radius.md,
-    overflow: "hidden",
   },
-  thumb: { width: "100%", height: "100%" },
   thumbPlaceholder: {
     flex: 1,
+    alignSelf: "stretch",
     alignItems: "center",
     justifyContent: "center",
   },

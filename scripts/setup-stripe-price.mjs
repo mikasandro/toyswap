@@ -25,22 +25,35 @@ async function main() {
   let price = existing.data.find(
     (p) =>
       p.recurring?.interval === "month" &&
-      p.unit_amount === 390 &&
+      p.unit_amount === 299 &&
       typeof p.product === "object" &&
       p.product &&
       !("deleted" in p.product && p.product.deleted) &&
-      p.product.name === "Loopi Illimité"
+      p.product.name === "Loopi Plus"
   );
 
   if (!price) {
+    const legacy = existing.data.find(
+      (p) =>
+        p.recurring?.interval === "month" &&
+        p.unit_amount === 299 &&
+        typeof p.product === "object" &&
+        p.product &&
+        !("deleted" in p.product && p.product.deleted) &&
+        p.product.name === "Loopi Illimité"
+    );
+    if (legacy) price = legacy;
+  }
+
+  if (!price) {
     const product = await stripe.products.create({
-      name: "Loopi Illimité",
-      description: "Échanges illimités · frais de service réduits",
+      name: "Loopi Plus",
+      description: "5 échanges par mois · 5 swipes Match par jour",
     });
     price = await stripe.prices.create({
       product: product.id,
       currency: "eur",
-      unit_amount: 390,
+      unit_amount: 299,
       recurring: { interval: "month" },
     });
     console.log(`Produit créé : ${product.id}`);

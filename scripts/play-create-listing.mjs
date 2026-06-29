@@ -44,7 +44,7 @@ Comment ça marche ?
 Loopi s'adresse aux parents et tuteurs légaux. L'application n'est pas destinée à être utilisée directement par des enfants sans supervision d'un adulte.
 
 Politique de confidentialité : ${PRIVACY_URL}
-Contact : hello@loopi.fr`;
+Contact : contact.loopi13@gmail.com`;
 
 const URLS = {
   createApp: `https://play.google.com/console/u/0/developers/${DEV_ID}/app/create`,

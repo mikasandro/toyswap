@@ -1,10 +1,7 @@
-import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useEffect, useLayoutEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
-  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,36 +9,46 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { ListingPhotoImage } from "../../src/components/ui/ListingPhotoImage";
 import {
   createListing,
   fetchListingForEdit,
   updateListing,
 } from "../../src/services/listingService";
 import { GroupedCategoryChips } from "../../src/components/ui/GroupedCategoryChips";
+import { ExchangeCleanlinessNotice } from "../../src/components/ui/ExchangeCleanlinessNotice";
 import { ConditionPicker } from "../../src/components/ui/ConditionPicker";
 import { SizePicker } from "../../src/components/ui/SizePicker";
 import { ToyAgeRangePicker } from "../../src/components/ui/ToyAgeRangePicker";
 import { useAuthStore } from "../../src/stores/authStore";
 import { isSupabaseConfigured } from "../../src/lib/supabase";
 import { colors, pastel, radius, shadows, spacing } from "../../src/theme/colors";
-import type { ListingGender, ToyCategory, ToyCondition } from "@loopi/shared";
+import type { DeliveryMethod, ListingGender, ToyCategory, ToyCondition } from "@loopi/shared";
 import {
   CLOTHING_DEFAULT_AGE,
   DEFAULT_TOY_AGE_FROM,
   DEFAULT_TOY_AGE_TO,
+  DONATION_DELIVERY_METHODS,
   isModeCategory,
   LISTING_GENDER_LABELS,
   MAX_LISTING_PHOTOS,
   TOY_AGE_OPTIONS,
   categoryShowsRecommendedAge,
+  deliveryMethodIcon,
+  deliveryMethodLabel,
   formatToyAgeRangeLabel,
   getToyAgeRangeYears,
   isValidToyAgeRange,
   needsSizeLabel,
   normalizeSizeLabel,
+  parseOriginalValueEurInput,
+  isValidOriginalValueEur,
+  MIN_ORIGINAL_VALUE_EUR,
+  MAX_ORIGINAL_VALUE_EUR,
   type ToyAgeLabel,
 } from "@loopi/shared";
 import { getErrorMessage } from "../../src/utils/errors";
+import { useListingPhotoPicker } from "../../src/hooks/useListingPhotoPicker";
 
 function ageYearsToLabels(ageMin: number, ageMax: number): { from: ToyAgeLabel; to: ToyAgeLabel } {
   const fromOpt =
@@ -58,6 +65,7 @@ export default function CreateListingScreen() {
   const { editId } = useLocalSearchParams<{ editId?: string }>();
   const isEdit = !!editId;
   const session = useAuthStore((s) => s.session);
+  const initialized = useAuthStore((s) => s.initialized);
   const profile = useAuthStore((s) => s.profile);
   const refreshProfile = useAuthStore((s) => s.refreshProfile);
 
@@ -68,19 +76,27 @@ export default function CreateListingScreen() {
   const [ageFrom, setAgeFrom] = useState<ToyAgeLabel>(DEFAULT_TOY_AGE_FROM);
   const [ageTo, setAgeTo] = useState<ToyAgeLabel>(DEFAULT_TOY_AGE_TO);
   const [ageRangeError, setAgeRangeError] = useState<string | null>(null);
-  const [isDonationOnly, setIsDonationOnly] = useState(false);
+  const [allowedDeliveryMethods, setAllowedDeliveryMethods] = useState<DeliveryMethod[]>([
+    ...DONATION_DELIVERY_METHODS,
+  ]);
   const [listingGender, setListingGender] = useState<ListingGender | null>(null);
-  const [wantedDescription, setWantedDescription] = useState("");
   const [sizeLabel, setSizeLabel] = useState<string | undefined>();
+  const [originalValueInput, setOriginalValueInput] = useState("");
   const [photoUris, setPhotoUris] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [submitStep, setSubmitStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadingEdit, setLoadingEdit] = useState(!!editId);
 
+  const { canAddMore, pickPhotos, pickFromLibrary, pickFromCamera } = useListingPhotoPicker({
+    photoUris,
+    onPhotosChange: setPhotoUris,
+    onError: setError,
+  });
+
   useLayoutEffect(() => {
     navigation.setOptions({
-      title: isEdit ? "Modifier l'annonce ✏️" : "Publier une annonce 📦",
+      title: isEdit ? "Modifier le don ✏️" : "Publier un don",
     });
   }, [isEdit, navigation]);
 
@@ -89,10 +105,11 @@ export default function CreateListingScreen() {
       router.replace("/(tabs)/search");
       return;
     }
+    if (!initialized) return;
     if (!session?.user) {
       router.replace("/(auth)/login");
     }
-  }, [session, router]);
+  }, [session, initialized, router]);
 
   useEffect(() => {
     if (!editId || !session?.user) return;
@@ -111,9 +128,15 @@ export default function CreateListingScreen() {
         setDescription(listing.description);
         setCategory(listing.category);
         setCondition(listing.condition);
-        setIsDonationOnly(listing.isDonationOnly);
+        setAllowedDeliveryMethods(
+          listing.allowedDeliveryMethods?.length
+            ? listing.allowedDeliveryMethods
+            : [...DONATION_DELIVERY_METHODS]
+        );
         setListingGender(listing.gender ?? null);
-        setWantedDescription(listing.wantedDescription ?? "");
+        setOriginalValueInput(
+          listing.originalValueEur != null ? String(listing.originalValueEur) : ""
+        );
         setPhotoUris(listing.photos);
 
         if (needsSizeLabel(listing.category)) {
@@ -139,6 +162,14 @@ export default function CreateListingScreen() {
     }
   }, [category, isEdit]);
 
+  if (!initialized) {
+    return (
+      <View style={styles.loading}>
+        <ActivityIndicator color={colors.coral} size="large" />
+      </View>
+    );
+  }
+
   if (!isSupabaseConfigured || !session?.user) {
     return null;
   }
@@ -153,64 +184,20 @@ export default function CreateListingScreen() {
 
   const ownerId = session.user.id;
 
-  async function pickFromLibrary() {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== "granted") {
-      setError("Autorisez l'accès aux photos pour ajouter des images.");
-      return;
-    }
-
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      allowsMultipleSelection: true,
-      selectionLimit: MAX_LISTING_PHOTOS - photoUris.length,
-      quality: 0.8,
-    });
-
-    if (!result.canceled) {
-      setPhotoUris((prev) =>
-        [...prev, ...result.assets.map((a) => a.uri)].slice(0, MAX_LISTING_PHOTOS)
-      );
-      setError(null);
-    }
-  }
-
-  async function pickFromCamera() {
-    const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    if (status !== "granted") {
-      setError("Autorisez l'appareil photo pour prendre une photo.");
-      return;
-    }
-
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ["images"],
-      quality: 0.8,
-    });
-
-    if (!result.canceled) {
-      setPhotoUris((prev) => [...prev, result.assets[0].uri].slice(0, MAX_LISTING_PHOTOS));
-      setError(null);
-    }
-  }
-
-  function pickPhotos() {
-    if (photoUris.length >= MAX_LISTING_PHOTOS) return;
-
-    Alert.alert("Ajouter une photo", "Choisissez une source", [
-      { text: "Galerie", onPress: () => void pickFromLibrary() },
-      { text: "Appareil photo", onPress: () => void pickFromCamera() },
-      { text: "Annuler", style: "cancel" },
-    ]);
-  }
-
   function removePhoto(uri: string) {
     setPhotoUris((prev) => prev.filter((item) => item !== uri));
   }
 
+  function toggleDeliveryMethod(method: DeliveryMethod) {
+    setAllowedDeliveryMethods((prev) =>
+      prev.includes(method) ? prev.filter((item) => item !== method) : [...prev, method]
+    );
+  }
+
   async function handlePublish() {
     const showAge = categoryShowsRecommendedAge(category);
-    let ageMin = CLOTHING_DEFAULT_AGE.ageMin;
-    let ageMax = CLOTHING_DEFAULT_AGE.ageMax;
+    let ageMin: number = CLOTHING_DEFAULT_AGE.ageMin;
+    let ageMax: number = CLOTHING_DEFAULT_AGE.ageMax;
 
     if (showAge) {
       if (!isValidToyAgeRange(ageFrom, ageTo)) {
@@ -240,10 +227,21 @@ export default function CreateListingScreen() {
       setError("Indiquez si l'annonce est pour Garçon ou Fille.");
       return;
     }
-    const wanted = wantedDescription.trim();
-    if (!isDonationOnly && wanted.length > 0 && wanted.length < 3) {
-      setError("Précisez ce que vous souhaitez (3 caractères minimum) ou laissez vide.");
+    if (allowedDeliveryMethods.length < 1) {
+      setError("Sélectionnez au moins un mode de livraison.");
       return;
+    }
+
+    let originalValueEur: number | null = null;
+    if (originalValueInput.trim()) {
+      const parsed = parseOriginalValueEurInput(originalValueInput);
+      if (parsed == null || !isValidOriginalValueEur(parsed)) {
+        setError(
+          `Valeur d'origine invalide (${MIN_ORIGINAL_VALUE_EUR}–${MAX_ORIGINAL_VALUE_EUR} €).`
+        );
+        return;
+      }
+      originalValueEur = parsed;
     }
 
     const storedSizeLabel = needsSizeLabel(category)
@@ -254,7 +252,7 @@ export default function CreateListingScreen() {
 
     setSubmitting(true);
     setError(null);
-    setSubmitStep(isEdit ? "Enregistrement et modération…" : "Publication et modération du contenu…");
+    setSubmitStep(isEdit ? "Enregistrement…" : "Publication en cours…");
     try {
       if (isEdit && editId) {
         await updateListing(editId, ownerId, {
@@ -265,9 +263,9 @@ export default function CreateListingScreen() {
           ageMin,
           ageMax,
           sizeLabel: storedSizeLabel,
-          isDonationOnly,
+          allowedDeliveryMethods,
           gender: isModeCategory(category) ? listingGender : null,
-          wantedDescription: isDonationOnly ? undefined : wanted || undefined,
+          originalValueEur,
           photoUris,
         });
         router.replace(`/listing/${editId}`);
@@ -282,9 +280,9 @@ export default function CreateListingScreen() {
         ageMin,
         ageMax,
         sizeLabel: storedSizeLabel,
-        isDonationOnly,
+        allowedDeliveryMethods,
         gender: isModeCategory(category) ? listingGender : null,
-        wantedDescription: isDonationOnly ? undefined : wanted || undefined,
+        originalValueEur,
         photoUris,
         ownerId,
         ownerDisplayName: profile?.displayName,
@@ -302,59 +300,55 @@ export default function CreateListingScreen() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <View style={styles.modeToggleRow}>
-        <Pressable
-          style={[styles.modeBtn, !isDonationOnly ? styles.modeBtnSelected : styles.modeBtnUnselected]}
-          onPress={() => setIsDonationOnly(false)}
-          accessibilityRole="button"
-          accessibilityState={{ selected: !isDonationOnly }}
-          accessibilityLabel="Échange"
-        >
-          <Text
-            style={[
-              styles.modeBtnText,
-              !isDonationOnly ? styles.modeBtnTextSelected : styles.modeBtnTextUnselected,
-            ]}
-          >
-            🔄 Échange
-          </Text>
-        </Pressable>
-        <Pressable
-          style={[styles.modeBtn, isDonationOnly ? styles.modeBtnSelected : styles.modeBtnUnselected]}
-          onPress={() => setIsDonationOnly(true)}
-          accessibilityRole="button"
-          accessibilityState={{ selected: isDonationOnly }}
-          accessibilityLabel="Don"
-        >
-          <Text
-            style={[
-              styles.modeBtnText,
-              isDonationOnly ? styles.modeBtnTextSelected : styles.modeBtnTextUnselected,
-            ]}
-          >
-            🎁 Don
-          </Text>
-        </Pressable>
-      </View>
-
       <Text style={styles.label}>Photos ({photoUris.length}/{MAX_LISTING_PHOTOS}) *</Text>
-      <Text style={styles.photoHint}>Au moins 1 photo · visible sur l&apos;annonce</Text>
+      <Text style={styles.photoHint}>Jusqu&apos;à {MAX_LISTING_PHOTOS} photos · au moins 1 requise</Text>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photoRow}>
         {photoUris.map((uri) => (
           <View key={uri} style={styles.photoWrap}>
-            <Image source={{ uri }} style={styles.photoThumb} />
+            <ListingPhotoImage
+              uri={uri}
+              style={styles.photoThumb}
+              borderRadius={radius.sm}
+              backgroundColor={colors.white}
+            />
             <Pressable style={styles.removePhoto} onPress={() => removePhoto(uri)}>
               <Text style={styles.removePhotoText}>×</Text>
             </Pressable>
           </View>
         ))}
-        {photoUris.length < MAX_LISTING_PHOTOS && (
-          <Pressable style={styles.addPhoto} onPress={pickPhotos}>
+        {canAddMore ? (
+          <Pressable
+            style={styles.addPhoto}
+            onPress={pickPhotos}
+            accessibilityRole="button"
+            accessibilityLabel="Ajouter une photo"
+          >
             <Text style={styles.addPhotoText}>+</Text>
           </Pressable>
-        )}
+        ) : null}
       </ScrollView>
+
+      {canAddMore ? (
+        <View style={styles.photoActionsRow}>
+          <Pressable
+            style={styles.photoActionBtn}
+            onPress={() => void pickFromLibrary()}
+            accessibilityRole="button"
+            accessibilityLabel="Choisir depuis la galerie"
+          >
+            <Text style={styles.photoActionBtnText}>Galerie</Text>
+          </Pressable>
+          <Pressable
+            style={styles.photoActionBtn}
+            onPress={() => void pickFromCamera()}
+            accessibilityRole="button"
+            accessibilityLabel="Prendre une photo"
+          >
+            <Text style={styles.photoActionBtnText}>Appareil photo</Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       <Text style={styles.label}>Titre de l&apos;annonce</Text>
       <TextInput
@@ -379,8 +373,45 @@ export default function CreateListingScreen() {
         maxLength={2000}
       />
 
+      <Text style={styles.label}>Valeur d&apos;origine approximative (optionnel)</Text>
+      <Text style={styles.hint}>
+        Prix auquel vous l&apos;avez acheté — aide les autres à voir la valeur du don
+      </Text>
+      <View style={styles.valueInputRow}>
+        <TextInput
+          style={[styles.input, styles.valueInput]}
+          placeholder="Ex. 20"
+          placeholderTextColor={colors.slate}
+          value={originalValueInput}
+          onChangeText={setOriginalValueInput}
+          keyboardType="decimal-pad"
+          maxLength={6}
+        />
+        <Text style={styles.valueSuffix}>€</Text>
+      </View>
+
       <Text style={styles.label}>Catégorie</Text>
       <GroupedCategoryChips selected={category} onSelect={setCategory} />
+
+      <Text style={styles.label}>Modes de livraison autorisés *</Text>
+      <View style={styles.deliveryMethodsRow}>
+        {DONATION_DELIVERY_METHODS.map((method) => {
+          const selected = allowedDeliveryMethods.includes(method);
+          return (
+            <Pressable
+              key={method}
+              style={[styles.deliveryMethodBtn, selected && styles.deliveryMethodBtnSelected]}
+              onPress={() => toggleDeliveryMethod(method)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: selected }}
+            >
+              <Text style={[styles.deliveryMethodText, selected && styles.deliveryMethodTextSelected]}>
+                {selected ? "☑" : "☐"} {deliveryMethodIcon(method)} {deliveryMethodLabel(method)}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
 
       {isModeCategory(category) ? (
         <>
@@ -428,28 +459,11 @@ export default function CreateListingScreen() {
         />
       ) : null}
 
-      {!isDonationOnly ? (
-        <>
-          <Text style={styles.label}>Jouet(s) souhaité(s) en échange</Text>
-          <TextInput
-            style={[styles.input, styles.textArea]}
-            placeholder="Ex. voiture télécommandée, jeu de société familial, Lego City…"
-            placeholderTextColor={colors.slate}
-            value={wantedDescription}
-            onChangeText={setWantedDescription}
-            multiline
-            numberOfLines={3}
-            maxLength={500}
-          />
-          <Text style={styles.hint}>
-            Optionnel — aide les autres parents à proposer un échange pertinent ({wantedDescription.length}/500)
-          </Text>
-        </>
-      ) : null}
-
       {!isEdit ? <Text style={styles.points}>+300 pts à la publication ✨</Text> : null}
       {submitStep ? <Text style={styles.step}>{submitStep}</Text> : null}
       {error && <Text style={styles.error}>{error}</Text>}
+
+      <ExchangeCleanlinessNotice />
 
       <Pressable
         style={[styles.submit, submitting && { opacity: 0.6 }]}
@@ -460,7 +474,7 @@ export default function CreateListingScreen() {
           <ActivityIndicator color={colors.white} />
         ) : (
           <Text style={styles.submitText}>
-            {isEdit ? "Enregistrer les modifications" : "Publier l'annonce"}
+            {isEdit ? "Enregistrer les modifications" : "Publier le don"}
           </Text>
         )}
       </Pressable>
@@ -473,39 +487,33 @@ const styles = StyleSheet.create({
   loading: { flex: 1, alignItems: "center", justifyContent: "center" },
   content: { padding: spacing.md, paddingBottom: spacing.xl },
   label: { fontWeight: "700", color: colors.deep, marginTop: spacing.md },
-  modeToggleRow: {
+  deliveryMethodsRow: {
     flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.md,
+    gap: spacing.sm,
     marginTop: spacing.sm,
-    marginBottom: spacing.md,
   },
-  modeBtn: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 14,
+  deliveryMethodBtn: {
+    flex: 1,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 12,
     borderRadius: radius.pill,
-    minWidth: 120,
     alignItems: "center",
-    justifyContent: "center",
     borderWidth: 2,
+    borderColor: colors.border,
+    backgroundColor: colors.white,
     ...shadows.soft,
   },
-  modeBtnSelected: {
+  deliveryMethodBtnSelected: {
     backgroundColor: colors.eco,
-    borderColor: "#27AE60",
+    borderColor: colors.eco,
   },
-  modeBtnUnselected: {
-    backgroundColor: colors.coral,
-    borderColor: "#E8413A",
-  },
-  modeBtnText: {
+  deliveryMethodText: {
     fontWeight: "800",
     fontSize: 13,
     textAlign: "center",
+    color: colors.deep,
   },
-  modeBtnTextSelected: { color: colors.white },
-  modeBtnTextUnselected: { color: colors.white },
+  deliveryMethodTextSelected: { color: colors.white },
   photoHint: { color: colors.slate, fontSize: 12, marginTop: 4 },
   genderRow: {
     flexDirection: "row",
@@ -535,6 +543,22 @@ const styles = StyleSheet.create({
     color: colors.sky,
   },
   hint: { color: colors.slate, fontSize: 13, marginTop: 4 },
+  valueInputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: spacing.sm,
+    gap: spacing.sm,
+  },
+  valueInput: {
+    flex: 1,
+    marginTop: 0,
+    maxWidth: 140,
+  },
+  valueSuffix: {
+    fontWeight: "700",
+    fontSize: 18,
+    color: colors.deep,
+  },
   input: {
     backgroundColor: colors.white,
     borderRadius: radius.md,
@@ -547,7 +571,32 @@ const styles = StyleSheet.create({
   textArea: { minHeight: 100, textAlignVertical: "top" },
   photoRow: { flexDirection: "row", marginTop: spacing.sm },
   photoWrap: { position: "relative", marginRight: 8 },
-  photoThumb: { width: 80, height: 80, borderRadius: radius.sm },
+  photoThumb: {
+    width: 80,
+    height: 80,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  photoActionsRow: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+  },
+  photoActionBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: radius.pill,
+    alignItems: "center",
+    backgroundColor: colors.white,
+    borderWidth: 2,
+    borderColor: colors.mint,
+    ...shadows.soft,
+  },
+  photoActionBtnText: {
+    fontWeight: "700",
+    fontSize: 14,
+    color: colors.deep,
+  },
   removePhoto: {
     position: "absolute",
     top: -6,
@@ -569,6 +618,7 @@ const styles = StyleSheet.create({
     borderStyle: "dashed",
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: colors.white,
   },
   addPhotoText: { fontSize: 28, color: colors.mint, fontWeight: "700" },
   points: { color: colors.coral, fontWeight: "700", marginTop: spacing.md },
