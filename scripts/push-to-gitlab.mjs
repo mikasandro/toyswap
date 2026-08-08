@@ -4,6 +4,8 @@ const GITLAB_HOST = process.env.GITLAB_HOST ?? "gitlab.com";
 const GITLAB_TOKEN = process.env.GITLAB_TOKEN;
 const PROJECT_PATH = process.env.GITLAB_PROJECT_PATH ?? "mikasandro/givloop";
 const BRANCH = process.env.GITLAB_BRANCH ?? "main";
+const IMPORT_URL =
+  process.env.GITLAB_IMPORT_URL ?? "https://github.com/mikasandro/toyswap.git";
 
 if (!GITLAB_TOKEN) {
   console.error("Missing GITLAB_TOKEN. Create one at https://gitlab.com/-/user_settings/personal_access_tokens");
@@ -54,37 +56,42 @@ async function ensureProject() {
     }
   }
 
-  const [namespace, name] = PROJECT_PATH.split("/");
-  console.log(`Creating GitLab project ${PROJECT_PATH}...`);
+  const name = PROJECT_PATH.split("/").pop();
+  console.log(`Creating GitLab project ${PROJECT_PATH} from ${IMPORT_URL}...`);
   return gitlab("/projects", {
     method: "POST",
     body: {
       name,
       path: name,
-      namespace_id: namespace,
       visibility: "private",
-      initialize_with_readme: false,
+      import_url: IMPORT_URL,
     },
   });
 }
 
-async function main() {
-  const project = await ensureProject();
-  const remoteUrl = project.http_url_to_repo.replace(
-    /^https:\/\//,
-    `https://oauth2:${GITLAB_TOKEN}@`,
-  );
-
-  console.log(`GitLab project ready: ${project.web_url}`);
-
+async function pushCurrentBranch() {
   const { execSync } = await import("node:child_process");
   const run = (command) => execSync(command, { stdio: "inherit" });
+  const remoteUrl = `https://oauth2:${GITLAB_TOKEN}@${GITLAB_HOST}/${PROJECT_PATH}.git`;
 
   run("git remote remove gitlab 2>/dev/null || true");
   run(`git remote add gitlab "${remoteUrl}"`);
   run(`git push gitlab ${BRANCH} --force`);
+}
 
-  console.log(`Pushed ${BRANCH} to ${project.web_url}`);
+async function main() {
+  const existing = await gitlab(`/projects/${encodedPath}`).catch(() => null);
+  const project = existing ?? (await ensureProject());
+
+  console.log(`GitLab project ready: ${project.web_url}`);
+
+  if (!existing) {
+    console.log("Import started from GitHub. GitLab may take a few minutes to finish.");
+  } else {
+    await pushCurrentBranch();
+    console.log(`Pushed ${BRANCH} to ${project.web_url}`);
+  }
+
   console.log("Next: Cursor dashboard → Integrations → GitLab → Manage → Sync Repos");
   console.log(`Then in Slack: @Cursor repo=${PROJECT_PATH} dis bonjour`);
 }
