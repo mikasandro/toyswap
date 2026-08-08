@@ -1,0 +1,4 @@
+{
+  "name": "givloop",
+  "install": "npm ci"
+}
