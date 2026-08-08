@@ -33,6 +33,7 @@
     "play:console": "node scripts/play-open-console-setup.mjs",
     "play:screenshots": "node scripts/prepare-play-screenshots.mjs",
     "play:screenshots:check": "node scripts/prepare-play-screenshots.mjs --check",
+    "gitlab:push": "node scripts/push-to-gitlab.mjs",
     "supabase:deploy-retention": "powershell -ExecutionPolicy Bypass -File scripts/deploy-supabase-retention-functions.ps1",
     "supabase:reset-test": "node scripts/reset-test-data.mjs",
     "supabase:promote-admin": "node scripts/promote-admin.mjs",
